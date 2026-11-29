@@ -1,6 +1,6 @@
 # slop-bench
 
-Does more prose in a repo (markdown files, docstrings, inline comments) make a coding agent more accurate, less accurate, or just more expensive? And does an enforced rule beat a written one, as Lauren Tan argues in *All Code Is Slop (Except Mine)* and builds into [pstack](https://github.com/cursor/plugins/tree/main/pstack)? Does a [graphify](https://github.com/safishamsi/graphify) knowledge graph change the answer?
+Does more prose in a repo (markdown files, docstrings, inline comments) make a coding agent more accurate, less accurate, or just more expensive? And does an enforced rule beat a written one, as Lauren Tan argues in *All Code Is Slop (Except Mine)* and builds into [pstack](https://github.com/cursor/plugins/tree/main/pstack)? Does a [graphify](https://github.com/Graphify-Labs/graphify) knowledge graph change the answer?
 
 This repo holds the whole experiment: the subject codebase, the four repo variants, the tasks and hidden tests, the harness, raw run logs, diffs, and results.
 
