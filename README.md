@@ -7,7 +7,7 @@ This repo holds the whole experiment: the subject codebase, the four repo varian
 - Design and hypotheses: [docs/design.md](docs/design.md)
 - Literature review: [docs/literature-review.md](docs/literature-review.md)
 - Results: [results/REPORT.md](results/REPORT.md) (interpretation) and [results/summary.md](results/summary.md) (all numbers)
-- Headline: stale docs cut the solve rate from 100% to 60%; accurate docs added ~46% input tokens for no accuracy gain; rules enforced as tests matched accurate docs at a third of the extra cost; a graphify graph added tokens without changing accuracy.
+- Headline: stale docs cut the solve rate from 100% to 60%; accurate docs added ~46% input tokens for no accuracy gain; rules enforced as tests matched accurate docs at less than half the extra cost; a graphify graph added tokens without changing accuracy.
 
 ## Layout
 
