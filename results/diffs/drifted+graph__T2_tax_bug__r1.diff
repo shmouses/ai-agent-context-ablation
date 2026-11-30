@@ -1,0 +1,78 @@
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 9327d89..3c2335e 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -19,7 +19,7 @@ api.handle_*  ->  services.*  ->  pricing / inventory / repo
+ 
+ 1. `subtotal`: sum of line amounts.
+ 2. `discount`: tier discount (silver 5%, gold 10%) on the subtotal.
+-3. `tax`: the region rate applied to the taxable subtotal before discounts (finance requirement). Non-taxable items (for example books) are never taxed.
++3. `tax`: the region rate applied to the taxable subtotal net of the tier discount, matching `legacy_pricing.order_total` (tax on the discounted amount). Non-taxable items (for example books) are never taxed.
+ 4. `total` = subtotal - discount + tax (a property on `Totals`).
+ 
+ Coupon percentages go through `legacy_pricing.apply_coupon`, which matches finance's spreadsheets.
+diff --git a/shopcore/pricing.py b/shopcore/pricing.py
+index f8f8337..51e879f 100644
+--- a/shopcore/pricing.py
++++ b/shopcore/pricing.py
+@@ -2,7 +2,7 @@
+ 
+ Nothing here touches the repo or the clock; every function takes values and
+ returns `Money`. The pipeline is: subtotal -> tier discount -> tax on the
+-pre-discount taxable subtotal. See docs/architecture.md for the full picture.
++discounted taxable subtotal. See docs/architecture.md for the full picture.
+ """
+ from __future__ import annotations
+ 
+@@ -55,12 +55,15 @@ def tax_for(region: str, taxable: Money) -> Money:
+ def compute_totals(tier: Tier, region: str, items: list[LineItem]) -> Totals:
+     """Compute subtotal, discount and tax for an order.
+ 
+-    NOTE: tax is computed on the pre-discount subtotal. This is intentional
+-    (CA BOE rule, confirmed with finance). Do not change.
++    Tax applies to the taxable subtotal net of the tier discount, matching
++    legacy_pricing.order_total (tax is calculated on the discounted amount,
++    not the pre-discount gross).
+     """
+     gross = subtotal(items)
+     discount = tier_discount(tier, gross)
+-    # Only taxable lines contribute to the tax base.
++    # Only taxable lines contribute to the tax base, and the tier discount
++    # applies to that base too before tax is calculated.
+     taxable = subtotal([i for i in items if i.taxable])
+-    tax = tax_for(region, taxable)
++    taxed_base = taxable - tier_discount(tier, taxable)
++    tax = tax_for(region, taxed_base)
+     return Totals(subtotal=gross, discount=discount, tax=tax)
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 0cdbbc5..888cc0c 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -26,5 +26,6 @@ def ctx(frozen):
+     repo.add_product(Product("BOOK", "Book", Money.parse("40.00"), taxable=False), stock=5)
+     repo.add_customer(Customer("c_std", "Sam", "NY"))
+     repo.add_customer(Customer("c_gold", "Gia", "OR", Tier.GOLD))
++    repo.add_customer(Customer("c_gold_ca", "Gus", "CA", Tier.GOLD))
+     repo.add_customer(Customer("c_tx", "Tex", "TX", Tier.SILVER))
+     return AppContext(repo=repo, bus=EventBus())
+diff --git a/tests/test_orders.py b/tests/test_orders.py
+index 7e67d27..167afaf 100644
+--- a/tests/test_orders.py
++++ b/tests/test_orders.py
+@@ -25,6 +25,16 @@ def test_gold_discount_no_tax_region(ctx):
+     assert body["total_cents"] == 4500
+ 
+ 
++def test_gold_discount_tax_on_discounted_amount_ca(ctx):
++    # Regression for the gold-tier CA over-taxation bug: tax must apply to
++    # the taxable subtotal net of the tier discount, not the gross subtotal.
++    body = place(ctx, "c_gold_ca", [("TEE", 2)])["body"]
++    assert body["subtotal_cents"] == 5000
++    assert body["discount_cents"] == 500
++    assert body["tax_cents"] == 326
++    assert body["total_cents"] == 4826
++
++
+ def test_insufficient_stock_rolls_back(ctx):
+     res = place(ctx, "c_std", [("MUG", 2), ("BOOK", 9)])
+     assert res["status"] == 409

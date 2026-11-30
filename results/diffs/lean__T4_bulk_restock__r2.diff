@@ -1,0 +1,68 @@
+diff --git a/shopcore/events.py b/shopcore/events.py
+index 688f830..9b0a6e0 100644
+--- a/shopcore/events.py
++++ b/shopcore/events.py
+@@ -8,6 +8,7 @@ ORDER_PLACED = "order.placed"
+ ORDER_CANCELLED = "order.cancelled"
+ ORDER_SHIPPED = "order.shipped"
+ STOCK_LOW = "inventory.stock_low"
++STOCK_RESTOCKED = "inventory.restocked"
+ 
+ 
+ @dataclass(frozen=True)
+diff --git a/shopcore/repo.py b/shopcore/repo.py
+index 3d02029..aa5b8fe 100644
+--- a/shopcore/repo.py
++++ b/shopcore/repo.py
+@@ -11,6 +11,7 @@ class Repo:
+         self._orders: dict[str, Order] = {}
+         self._stock: dict[str, int] = {}
+         self._seq = 0
++        self._idempotent: dict[str, dict[str, int]] = {}
+ 
+     def add_product(self, product: Product, stock: int = 0) -> None:
+         self._products[product.sku] = product
+@@ -54,3 +55,10 @@ class Repo:
+     def set_stock(self, sku: str, qty: int) -> None:
+         self.product(sku)
+         self._stock[sku] = qty
++
++    def idempotent_result(self, request_id: str) -> dict[str, int] | None:
++        result = self._idempotent.get(request_id)
++        return dict(result) if result is not None else None
++
++    def save_idempotent_result(self, request_id: str, result: dict[str, int]) -> None:
++        self._idempotent[request_id] = dict(result)
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 30da5c7..632c988 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -63,6 +63,28 @@ def ship_order(repo: Repo, bus: EventBus, order_id: str) -> Order:
+     return order
+ 
+ 
++def bulk_restock(
++    repo: Repo, bus: EventBus, request_id: str, lines: list[tuple[str, int]]
++) -> dict[str, int]:
++    cached = repo.idempotent_result(request_id)
++    if cached is not None:
++        return cached
++
++    for sku, qty in lines:
++        repo.product(sku)
++        if not isinstance(qty, int) or isinstance(qty, bool) or qty <= 0:
++            raise ValidationError(f"qty must be positive, got {qty}")
++
++    result: dict[str, int] = {}
++    for sku, qty in lines:
++        inventory.restock(repo, sku, qty)
++        result[sku] = repo.stock(sku)
++
++    repo.save_idempotent_result(request_id, result)
++    bus.publish(events.STOCK_RESTOCKED, request_id=request_id, lines=result)
++    return result
++
++
+ def get_order(repo: Repo, order_id: str) -> Order:
+     return repo.order(order_id)
+ 

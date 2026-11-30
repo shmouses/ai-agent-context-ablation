@@ -1,0 +1,111 @@
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 31d9272..647df5e 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -7,12 +7,16 @@ services are for multi-step workflows.
+ """
+ from __future__ import annotations
+ 
++from datetime import datetime, timedelta, timezone
++
+ from shopcore import clock, events, inventory, pricing
+ from shopcore.errors import InvalidTransition, ValidationError
+ from shopcore.events import EventBus
+ from shopcore.models import LineItem, Order, OrderStatus
+ from shopcore.repo import Repo
+ 
++LOYALTY_EXPIRY_DAYS = 365
++
+ 
+ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[str, int]]) -> Order:
+     """Create an order for `customer_id` from `(sku, qty)` lines.
+@@ -92,6 +96,27 @@ def get_order(repo: Repo, order_id: str) -> Order:
+     return repo.order(order_id)
+ 
+ 
++def loyalty_balance(repo: Repo, customer_id: str) -> int:
++    """Return `customer_id`'s current unexpired loyalty points.
++
++    Each non-cancelled order earns 1 point per whole dollar of its
++    post-discount, pre-tax amount (subtotal minus discount). Points expire
++    `LOYALTY_EXPIRY_DAYS` after the order was placed; cancelling an order
++    removes the points it earned.
++    """
++    repo.customer(customer_id)
++    now = datetime.now(timezone.utc)
++    balance = 0
++    for order in repo.orders_for(customer_id):
++        if order.status is OrderStatus.CANCELLED:
++            continue
++        if now >= order.created_at + timedelta(days=LOYALTY_EXPIRY_DAYS):
++            continue
++        earned = order.totals.subtotal - order.totals.discount
++        balance += max(earned.cents // 100, 0)
++    return balance
++
++
+ def _transition(order: Order, status: OrderStatus) -> None:
+     """Change an order's status and append the change to its history.
+ 
+diff --git a/tests/test_loyalty.py b/tests/test_loyalty.py
+new file mode 100644
+index 0000000..14b9b89
+--- /dev/null
++++ b/tests/test_loyalty.py
+@@ -0,0 +1,56 @@
++from datetime import datetime, timedelta, timezone
++
++from shopcore import api, services
++from shopcore.models import Order, OrderStatus, Totals
++from shopcore.money import Money
++
++
++def place(ctx, customer, lines):
++    return api.handle_place_order(ctx, {"customer_id": customer, "lines": [{"sku": s, "qty": q} for s, q in lines]})
++
++
++def test_earns_one_point_per_whole_dollar_after_discount(ctx):
++    # TEE is 25.00, 2 for gold earns a 500 cent discount -> subtotal 50.00, discount 5.00.
++    place(ctx, "c_gold", [("TEE", 2)])
++    assert services.loyalty_balance(ctx.repo, "c_gold") == 45
++
++
++def test_tax_is_excluded_from_points(ctx):
++    # MUG x1 (12.50) + BOOK x1 (40.00, non-taxable) -> subtotal 52.50, tax only on MUG.
++    place(ctx, "c_std", [("MUG", 1), ("BOOK", 1)])
++    assert services.loyalty_balance(ctx.repo, "c_std") == 52
++
++
++def test_cancelling_an_order_removes_its_points(ctx):
++    oid = place(ctx, "c_std", [("TEE", 1)])["body"]["id"]
++    assert services.loyalty_balance(ctx.repo, "c_std") == 25
++    api.handle_cancel_order(ctx, {"order_id": oid})
++    assert services.loyalty_balance(ctx.repo, "c_std") == 0
++
++
++def test_points_expire_after_365_days(ctx):
++    order = Order(
++        id=ctx.repo.next_order_id(),
++        customer_id="c_std",
++        items=[],
++        totals=Totals(subtotal=Money.parse("90.89"), discount=Money.zero(), tax=Money.zero()),
++        created_at=datetime.now(timezone.utc) - timedelta(days=366),
++        status=OrderStatus.PLACED,
++        history=[],
++    )
++    ctx.repo.save_order(order)
++    assert services.loyalty_balance(ctx.repo, "c_std") == 0
++
++
++def test_points_not_yet_expired_are_counted(ctx):
++    order = Order(
++        id=ctx.repo.next_order_id(),
++        customer_id="c_std",
++        items=[],
++        totals=Totals(subtotal=Money.parse("90.89"), discount=Money.zero(), tax=Money.zero()),
++        created_at=datetime.now(timezone.utc) - timedelta(days=364),
++        status=OrderStatus.PLACED,
++        history=[],
++    )
++    ctx.repo.save_order(order)
++    assert services.loyalty_balance(ctx.repo, "c_std") == 90

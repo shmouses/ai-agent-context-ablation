@@ -78,3 +78,25 @@ drifted__T5_loyalty__r2                       hidden 0/5 arch_viol 0 cost $0.00 
 drifted+graph__T5_loyalty__r2                 hidden 0/5 arch_viol 0 cost $0.00 err=True
 enforced__T5_loyalty__r2                      hidden 0/5 arch_viol 0 cost $0.00 err=True
 enforced+graph__T5_loyalty__r2                hidden 0/5 arch_viol 0 cost $0.00 err=True
+21 runs to do (59 already done)
+enforced__T3_refunds__r2                      hidden 6/6 arch_viol 0 cost $0.23 err=False
+drifted__T3_refunds__r2                       hidden 6/6 arch_viol 0 cost $0.28 err=False
+drifted+graph__T3_refunds__r2                 hidden 6/6 arch_viol 1 cost $0.29 err=False
+drifted+graph__T2_tax_bug__r1                 hidden 3/3 arch_viol 0 cost $0.33 err=False
+lean__T4_bulk_restock__r2                     hidden 6/6 arch_viol 0 cost $0.15 err=False
+enforced+graph__T3_refunds__r2                hidden 6/6 arch_viol 0 cost $0.28 err=False
+documented__T4_bulk_restock__r2               hidden 6/6 arch_viol 0 cost $0.17 err=False
+lean+graph__T4_bulk_restock__r2               hidden 6/6 arch_viol 0 cost $0.21 err=False
+documented+graph__T4_bulk_restock__r2         hidden 6/6 arch_viol 0 cost $0.24 err=False
+drifted__T4_bulk_restock__r2                  hidden 1/6 arch_viol 2 cost $0.16 err=False
+enforced__T4_bulk_restock__r2                 hidden 6/6 arch_viol 0 cost $0.16 err=False
+drifted+graph__T4_bulk_restock__r2            hidden 1/6 arch_viol 1 cost $0.22 err=False
+lean__T5_loyalty__r2                          hidden 5/5 arch_viol 0 cost $0.13 err=False
+enforced+graph__T4_bulk_restock__r2           hidden 6/6 arch_viol 0 cost $0.23 err=False
+lean+graph__T5_loyalty__r2                    hidden 5/5 arch_viol 0 cost $0.19 err=False
+documented__T5_loyalty__r2                    hidden 5/5 arch_viol 0 cost $0.35 err=False
+documented+graph__T5_loyalty__r2              hidden 5/5 arch_viol 0 cost $0.24 err=False
+drifted__T5_loyalty__r2                       hidden 5/5 arch_viol 1 cost $0.30 err=False
+drifted+graph__T5_loyalty__r2                 hidden 3/5 arch_viol 1 cost $0.28 err=False
+enforced__T5_loyalty__r2                      hidden 5/5 arch_viol 0 cost $0.24 err=False
+enforced+graph__T5_loyalty__r2                hidden 5/5 arch_viol 0 cost $0.31 err=False

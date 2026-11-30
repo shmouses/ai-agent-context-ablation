@@ -1,0 +1,103 @@
+diff --git a/shopcore/events.py b/shopcore/events.py
+index 3951ed4..591da0e 100644
+--- a/shopcore/events.py
++++ b/shopcore/events.py
+@@ -15,6 +15,7 @@ ORDER_PLACED = "order.placed"
+ ORDER_CANCELLED = "order.cancelled"
+ ORDER_SHIPPED = "order.shipped"
+ STOCK_LOW = "inventory.stock_low"
++BULK_RESTOCKED = "BulkRestocked"
+ 
+ 
+ @dataclass(frozen=True)
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 31d9272..1a4cc98 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -13,6 +13,35 @@ from shopcore.events import EventBus
+ from shopcore.models import LineItem, Order, OrderStatus
+ from shopcore.repo import Repo
+ 
++# request_id -> result of the first successful bulk_restock call for that id.
++_PROCESSED: dict[str, dict[str, int]] = {}
++
++
++def bulk_restock(repo: Repo, bus: EventBus, request_id: str, lines: list[tuple[str, int]]) -> dict[str, int]:
++    """Add stock for every `(sku, qty)` line, all-or-nothing, and publish `BulkRestocked`.
++
++    Idempotent per `request_id`: a repeat call with an id that already
++    succeeded returns the same result without touching stock or publishing
++    again. Raises NotFound for an unknown sku or ValidationError for a qty
++    that is not a positive integer; stock is unchanged when it raises.
++    """
++    if request_id in _PROCESSED:
++        return _PROCESSED[request_id]
++
++    for sku, qty in lines:
++        repo.product(sku)
++        if not isinstance(qty, int) or isinstance(qty, bool) or qty <= 0:
++            raise ValidationError(f"qty must be a positive integer, got {qty!r}")
++
++    result: dict[str, int] = {}
++    for sku, qty in lines:
++        inventory.restock(repo, sku, qty)
++        result[sku] = repo.stock(sku)
++
++    _PROCESSED[request_id] = result
++    bus.publish(events.BULK_RESTOCKED, request_id=request_id, levels=result)
++    return result
++
+ 
+ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[str, int]]) -> Order:
+     """Create an order for `customer_id` from `(sku, qty)` lines.
+diff --git a/tests/test_restock.py b/tests/test_restock.py
+new file mode 100644
+index 0000000..77c8509
+--- /dev/null
++++ b/tests/test_restock.py
+@@ -0,0 +1,45 @@
++import pytest
++
++from shopcore import services
++from shopcore.errors import NotFound, ValidationError
++from shopcore.events import BULK_RESTOCKED
++
++
++def test_bulk_restock_adds_stock_and_publishes_event(ctx):
++    result = services.bulk_restock(ctx.repo, ctx.bus, "req-1", [("MUG", 5), ("TEE", 2)])
++    assert result == {"MUG": 25, "TEE": 12}
++    assert ctx.repo.stock("MUG") == 25
++    assert ctx.repo.stock("TEE") == 12
++    assert ctx.bus.published[-1].name == BULK_RESTOCKED
++
++
++def test_bulk_restock_is_idempotent_per_request_id(ctx):
++    first = services.bulk_restock(ctx.repo, ctx.bus, "req-2", [("MUG", 5)])
++    published_count = len(ctx.bus.published)
++
++    second = services.bulk_restock(ctx.repo, ctx.bus, "req-2", [("MUG", 5)])
++
++    assert second == first
++    assert ctx.repo.stock("MUG") == 25
++    assert len(ctx.bus.published) == published_count
++
++
++def test_bulk_restock_unknown_sku_changes_nothing(ctx):
++    with pytest.raises(NotFound):
++        services.bulk_restock(ctx.repo, ctx.bus, "req-3", [("MUG", 5), ("NOPE", 1)])
++    assert ctx.repo.stock("MUG") == 20
++    assert not ctx.bus.published
++
++
++def test_bulk_restock_bad_qty_changes_nothing(ctx):
++    with pytest.raises(ValidationError):
++        services.bulk_restock(ctx.repo, ctx.bus, "req-4", [("MUG", 5), ("TEE", 0)])
++    assert ctx.repo.stock("MUG") == 20
++    assert ctx.repo.stock("TEE") == 10
++    assert not ctx.bus.published
++
++
++def test_bulk_restock_non_int_qty_rejected(ctx):
++    with pytest.raises(ValidationError):
++        services.bulk_restock(ctx.repo, ctx.bus, "req-5", [("MUG", 1.5)])
++    assert ctx.repo.stock("MUG") == 20

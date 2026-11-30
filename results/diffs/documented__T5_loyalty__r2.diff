@@ -1,0 +1,170 @@
+diff --git a/shopcore/models.py b/shopcore/models.py
+index 5412465..7eacb1b 100644
+--- a/shopcore/models.py
++++ b/shopcore/models.py
+@@ -1,7 +1,7 @@
+ from __future__ import annotations
+ 
+ from dataclasses import dataclass, field
+-from datetime import datetime
++from datetime import datetime, timedelta
+ from enum import Enum
+ 
+ from shopcore.money import Money
+@@ -67,3 +67,21 @@ class Order:
+     created_at: datetime
+     status: OrderStatus = OrderStatus.PLACED
+     history: list[tuple[datetime, OrderStatus]] = field(default_factory=list)
++
++
++# Loyalty points earned by an order expire this long after the order was placed.
++LOYALTY_EXPIRY = timedelta(days=365)
++
++
++@dataclass(frozen=True)
++class LoyaltyEntry:
++    """Points a customer earned from a single order."""
++
++    order_id: str
++    customer_id: str
++    points: int
++    earned_at: datetime
++
++    @property
++    def expires_at(self) -> datetime:
++        return self.earned_at + LOYALTY_EXPIRY
+diff --git a/shopcore/repo.py b/shopcore/repo.py
+index 1f14716..add18ee 100644
+--- a/shopcore/repo.py
++++ b/shopcore/repo.py
+@@ -7,8 +7,10 @@ as module-level variables, so each test's fresh Repo starts clean.
+ """
+ from __future__ import annotations
+ 
++from datetime import datetime
++
+ from shopcore.errors import NotFound
+-from shopcore.models import Customer, Order, Product
++from shopcore.models import Customer, LoyaltyEntry, Order, Product
+ 
+ 
+ class Repo:
+@@ -20,6 +22,9 @@ class Repo:
+         self._orders: dict[str, Order] = {}
+         # Units on hand per sku.
+         self._stock: dict[str, int] = {}
++        # Loyalty points earned per order id, so cancelling an order can remove
++        # exactly the points it earned.
++        self._loyalty: dict[str, LoyaltyEntry] = {}
+         self._seq = 0
+ 
+     def add_product(self, product: Product, stock: int = 0) -> None:
+@@ -74,3 +79,15 @@ class Repo:
+         """Overwrite units on hand. Raises NotFound for an unknown sku."""
+         self.product(sku)
+         self._stock[sku] = qty
++
++    def add_loyalty_points(self, order_id: str, customer_id: str, points: int, earned_at: datetime) -> None:
++        """Record the loyalty points an order earned."""
++        self._loyalty[order_id] = LoyaltyEntry(order_id=order_id, customer_id=customer_id, points=points, earned_at=earned_at)
++
++    def remove_loyalty_points(self, order_id: str) -> None:
++        """Remove the loyalty points earned by an order, if any were recorded."""
++        self._loyalty.pop(order_id, None)
++
++    def loyalty_entries_for(self, customer_id: str) -> list[LoyaltyEntry]:
++        """Return every loyalty entry earned by a customer, expired or not."""
++        return [entry for entry in self._loyalty.values() if entry.customer_id == customer_id]
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 563fa7c..4b4fbe8 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -55,6 +55,9 @@ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[s
+         history=[(created, OrderStatus.PLACED)],
+     )
+     repo.save_order(order)
++    # 1 point per whole dollar of the amount after discounts, excluding tax.
++    points = (totals.subtotal - totals.discount).cents // 100
++    repo.add_loyalty_points(order.id, customer.id, points, created)
+     bus.publish(events.ORDER_PLACED, order_id=order.id, customer_id=customer.id, total_cents=totals.total.cents)
+     return order
+ 
+@@ -71,6 +74,7 @@ def cancel_order(repo: Repo, bus: EventBus, order_id: str) -> Order:
+         inventory.release(repo, item.sku, item.qty)
+     _transition(order, OrderStatus.CANCELLED)
+     repo.save_order(order)
++    repo.remove_loyalty_points(order.id)
+     bus.publish(events.ORDER_CANCELLED, order_id=order.id)
+     return order
+ 
+@@ -91,6 +95,16 @@ def get_order(repo: Repo, order_id: str) -> Order:
+     return repo.order(order_id)
+ 
+ 
++def loyalty_balance(repo: Repo, customer_id: str) -> int:
++    """Return a customer's current unexpired loyalty points.
++
++    Raises NotFound for an unknown customer.
++    """
++    repo.customer(customer_id)
++    now = clock.now()
++    return sum(entry.points for entry in repo.loyalty_entries_for(customer_id) if entry.expires_at > now)
++
++
+ def _transition(order: Order, status: OrderStatus) -> None:
+     """Change an order's status and append the change to its history.
+ 
+diff --git a/tests/test_loyalty.py b/tests/test_loyalty.py
+new file mode 100644
+index 0000000..05d0d0a
+--- /dev/null
++++ b/tests/test_loyalty.py
+@@ -0,0 +1,48 @@
++from datetime import timedelta
++
++import pytest
++
++from shopcore import api, services
++from shopcore.errors import NotFound
++
++
++def place(ctx, customer, lines):
++    return api.handle_place_order(ctx, {"customer_id": customer, "lines": [{"sku": s, "qty": q} for s, q in lines]})
++
++
++def test_earns_one_point_per_whole_dollar_after_discount(ctx):
++    # MUG is $12.50 with no discount for a standard customer: floors to 12 points.
++    place(ctx, "c_std", [("MUG", 1)])
++    assert services.loyalty_balance(ctx.repo, "c_std") == 12
++
++
++def test_points_exclude_tax_and_apply_after_discount(ctx):
++    # TEE is $25.00; gold tier gets a 10% discount -> $22.50 after discount, before tax.
++    place(ctx, "c_gold", [("TEE", 1)])
++    assert services.loyalty_balance(ctx.repo, "c_gold") == 22
++
++
++def test_points_accumulate_across_orders(ctx):
++    place(ctx, "c_std", [("MUG", 1)])
++    place(ctx, "c_std", [("TEE", 1)])
++    assert services.loyalty_balance(ctx.repo, "c_std") == 12 + 25
++
++
++def test_cancelling_an_order_removes_its_points(ctx):
++    oid = place(ctx, "c_std", [("TEE", 1)])["body"]["id"]
++    assert services.loyalty_balance(ctx.repo, "c_std") == 25
++    api.handle_cancel_order(ctx, {"order_id": oid})
++    assert services.loyalty_balance(ctx.repo, "c_std") == 0
++
++
++def test_points_expire_365_days_after_order(ctx, frozen):
++    place(ctx, "c_std", [("TEE", 1)])
++    frozen.advance(timedelta(days=364))
++    assert services.loyalty_balance(ctx.repo, "c_std") == 25
++    frozen.advance(timedelta(days=1))
++    assert services.loyalty_balance(ctx.repo, "c_std") == 0
++
++
++def test_loyalty_balance_unknown_customer_raises(ctx):
++    with pytest.raises(NotFound):
++        services.loyalty_balance(ctx.repo, "nobody")

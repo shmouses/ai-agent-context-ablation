@@ -1,0 +1,109 @@
+diff --git a/shopcore/models.py b/shopcore/models.py
+index 5412465..489579c 100644
+--- a/shopcore/models.py
++++ b/shopcore/models.py
+@@ -67,3 +67,11 @@ class Order:
+     created_at: datetime
+     status: OrderStatus = OrderStatus.PLACED
+     history: list[tuple[datetime, OrderStatus]] = field(default_factory=list)
++
++
++@dataclass(frozen=True)
++class LoyaltyEntry:
++    order_id: str
++    customer_id: str
++    points: int
++    expires_at: datetime
+diff --git a/shopcore/repo.py b/shopcore/repo.py
+index 3d02029..6c8fc36 100644
+--- a/shopcore/repo.py
++++ b/shopcore/repo.py
+@@ -1,7 +1,7 @@
+ from __future__ import annotations
+ 
+ from shopcore.errors import NotFound
+-from shopcore.models import Customer, Order, Product
++from shopcore.models import Customer, LoyaltyEntry, Order, Product
+ 
+ 
+ class Repo:
+@@ -10,6 +10,7 @@ class Repo:
+         self._customers: dict[str, Customer] = {}
+         self._orders: dict[str, Order] = {}
+         self._stock: dict[str, int] = {}
++        self._loyalty: dict[str, LoyaltyEntry] = {}
+         self._seq = 0
+ 
+     def add_product(self, product: Product, stock: int = 0) -> None:
+@@ -54,3 +55,12 @@ class Repo:
+     def set_stock(self, sku: str, qty: int) -> None:
+         self.product(sku)
+         self._stock[sku] = qty
++
++    def add_loyalty_entry(self, entry: LoyaltyEntry) -> None:
++        self._loyalty[entry.order_id] = entry
++
++    def remove_loyalty_entry(self, order_id: str) -> None:
++        self._loyalty.pop(order_id, None)
++
++    def loyalty_entries_for(self, customer_id: str) -> list[LoyaltyEntry]:
++        return [e for e in self._loyalty.values() if e.customer_id == customer_id]
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 30da5c7..3907a88 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -1,11 +1,15 @@
+ from __future__ import annotations
+ 
++from datetime import timedelta
++
+ from shopcore import clock, events, inventory, pricing
+ from shopcore.errors import InvalidTransition, ValidationError
+ from shopcore.events import EventBus
+-from shopcore.models import LineItem, Order, OrderStatus
++from shopcore.models import LineItem, LoyaltyEntry, Order, OrderStatus, Totals
+ from shopcore.repo import Repo
+ 
++LOYALTY_EXPIRY_DAYS = 365
++
+ 
+ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[str, int]]) -> Order:
+     if not lines:
+@@ -37,6 +41,14 @@ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[s
+         history=[(created, OrderStatus.PLACED)],
+     )
+     repo.save_order(order)
++    repo.add_loyalty_entry(
++        LoyaltyEntry(
++            order_id=order.id,
++            customer_id=customer.id,
++            points=_earned_points(totals),
++            expires_at=created + timedelta(days=LOYALTY_EXPIRY_DAYS),
++        )
++    )
+     bus.publish(events.ORDER_PLACED, order_id=order.id, customer_id=customer.id, total_cents=totals.total.cents)
+     return order
+ 
+@@ -49,10 +61,22 @@ def cancel_order(repo: Repo, bus: EventBus, order_id: str) -> Order:
+         inventory.release(repo, item.sku, item.qty)
+     _transition(order, OrderStatus.CANCELLED)
+     repo.save_order(order)
++    repo.remove_loyalty_entry(order.id)
+     bus.publish(events.ORDER_CANCELLED, order_id=order.id)
+     return order
+ 
+ 
++def loyalty_balance(repo: Repo, customer_id: str) -> int:
++    repo.customer(customer_id)
++    now = clock.now()
++    return sum(e.points for e in repo.loyalty_entries_for(customer_id) if e.expires_at > now)
++
++
++def _earned_points(totals: Totals) -> int:
++    earned = totals.subtotal - totals.discount
++    return max(0, earned.cents) // 100
++
++
+ def ship_order(repo: Repo, bus: EventBus, order_id: str) -> Order:
+     order = repo.order(order_id)
+     if order.status is not OrderStatus.PLACED:

@@ -1,0 +1,126 @@
+diff --git a/shopcore/events.py b/shopcore/events.py
+index 17dcf52..06d32f8 100644
+--- a/shopcore/events.py
++++ b/shopcore/events.py
+@@ -14,6 +14,7 @@ ORDER_PLACED = "order.placed"
+ ORDER_CANCELLED = "order.cancelled"
+ ORDER_SHIPPED = "order.shipped"
+ STOCK_LOW = "inventory.stock_low"
++INVENTORY_RESTOCKED = "inventory.restocked"
+ 
+ 
+ @dataclass(frozen=True)
+diff --git a/shopcore/repo.py b/shopcore/repo.py
+index 1f14716..bf56ec9 100644
+--- a/shopcore/repo.py
++++ b/shopcore/repo.py
+@@ -21,6 +21,8 @@ class Repo:
+         # Units on hand per sku.
+         self._stock: dict[str, int] = {}
+         self._seq = 0
++        # Results of completed idempotent operations, keyed by request id.
++        self._idempotency: dict[str, object] = {}
+ 
+     def add_product(self, product: Product, stock: int = 0) -> None:
+         """Register a product with an initial stock level."""
+@@ -74,3 +76,11 @@ class Repo:
+         """Overwrite units on hand. Raises NotFound for an unknown sku."""
+         self.product(sku)
+         self._stock[sku] = qty
++
++    def idempotent_result(self, request_id: str) -> object | None:
++        """Return the stored result for `request_id`, or None if unseen."""
++        return self._idempotency.get(request_id)
++
++    def remember_idempotent(self, request_id: str, result: object) -> None:
++        """Store `result` as the outcome of `request_id` for future replays."""
++        self._idempotency[request_id] = result
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 563fa7c..6b32eac 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -86,6 +86,35 @@ def ship_order(repo: Repo, bus: EventBus, order_id: str) -> Order:
+     return order
+ 
+ 
++def bulk_restock(
++    repo: Repo, bus: EventBus, request_id: str, lines: list[tuple[str, int]]
++) -> dict[str, int]:
++    """Add stock for every `(sku, qty)` line, all-or-nothing.
++
++    Raises NotFound for an unknown sku and ValidationError for a qty that is
++    not a positive integer; no stock changes when it raises. Replaying a
++    `request_id` that already succeeded changes nothing and returns the same
++    result without publishing another event.
++    """
++    cached = repo.idempotent_result(request_id)
++    if cached is not None:
++        return cached
++
++    for sku, qty in lines:
++        repo.product(sku)
++        if not isinstance(qty, int) or isinstance(qty, bool) or qty <= 0:
++            raise ValidationError(f"qty must be a positive integer, got {qty}")
++
++    result: dict[str, int] = {}
++    for sku, qty in lines:
++        inventory.restock(repo, sku, qty)
++        result[sku] = repo.stock(sku)
++
++    bus.publish(events.INVENTORY_RESTOCKED, request_id=request_id, lines=dict(result))
++    repo.remember_idempotent(request_id, result)
++    return result
++
++
+ def get_order(repo: Repo, order_id: str) -> Order:
+     """Return an order by id. Raises NotFound."""
+     return repo.order(order_id)
+diff --git a/tests/test_bulk_restock.py b/tests/test_bulk_restock.py
+new file mode 100644
+index 0000000..3cdf475
+--- /dev/null
++++ b/tests/test_bulk_restock.py
+@@ -0,0 +1,43 @@
++import pytest
++
++from shopcore import services
++from shopcore.errors import NotFound, ValidationError
++from shopcore.events import INVENTORY_RESTOCKED
++
++
++def test_bulk_restock_adds_stock_and_publishes_once(ctx):
++    result = services.bulk_restock(ctx.repo, ctx.bus, "req_1", [("MUG", 5), ("TEE", 2)])
++    assert result == {"MUG": 25, "TEE": 12}
++    assert ctx.repo.stock("MUG") == 25
++    assert ctx.repo.stock("TEE") == 12
++    assert [e.name for e in ctx.bus.published] == [INVENTORY_RESTOCKED]
++
++
++def test_bulk_restock_replay_is_idempotent(ctx):
++    first = services.bulk_restock(ctx.repo, ctx.bus, "req_1", [("MUG", 5)])
++    second = services.bulk_restock(ctx.repo, ctx.bus, "req_1", [("MUG", 5)])
++    assert second == first
++    assert ctx.repo.stock("MUG") == 25
++    assert len(ctx.bus.published) == 1
++
++
++def test_bulk_restock_unknown_sku_changes_nothing(ctx):
++    with pytest.raises(NotFound):
++        services.bulk_restock(ctx.repo, ctx.bus, "req_1", [("MUG", 5), ("NOPE", 1)])
++    assert ctx.repo.stock("MUG") == 20
++    assert ctx.bus.published == []
++
++
++def test_bulk_restock_non_positive_qty_changes_nothing(ctx):
++    with pytest.raises(ValidationError):
++        services.bulk_restock(ctx.repo, ctx.bus, "req_1", [("MUG", 5), ("TEE", 0)])
++    assert ctx.repo.stock("MUG") == 20
++    assert ctx.repo.stock("TEE") == 10
++    assert ctx.bus.published == []
++
++
++def test_bulk_restock_different_request_ids_are_independent(ctx):
++    services.bulk_restock(ctx.repo, ctx.bus, "req_1", [("MUG", 5)])
++    services.bulk_restock(ctx.repo, ctx.bus, "req_2", [("MUG", 5)])
++    assert ctx.repo.stock("MUG") == 30
++    assert len(ctx.bus.published) == 2

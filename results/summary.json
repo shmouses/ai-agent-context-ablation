@@ -1,7 +1,7 @@
 {
   "conditions": {
-    "lean+graph": {
-      "n": 1,
+    "lean": {
+      "n": 10,
       "solve_rate": 1.0,
       "solve_ci": [
         1.0,
@@ -10,26 +10,277 @@
       "hidden_frac": 1.0,
       "trap_rate": 0.0,
       "violations": 0,
-      "tokens_in_k": 342.551,
-      "tokens_out_k": 7.066,
-      "cost_usd": 0.2529646,
-      "turns": 23,
-      "duration_s": 97.8,
+      "tokens_in_k": 312.5274,
+      "tokens_out_k": 5.7717,
+      "cost_usd": 0.1902094,
+      "turns": 18.6,
+      "duration_s": 78.44,
       "comment_delta": 0,
-      "loc_added": 21,
-      "tests_added": 4,
+      "loc_added": 26.5,
+      "tests_added": 0.2,
       "errors": 0,
-      "tool_calls": 22,
-      "reads": 11,
-      "greps": 0,
+      "tool_calls": 17.6,
+      "reads": 8.5,
+      "greps": 1.7,
+      "graphify_calls": 0,
+      "read_docs": 0
+    },
+    "lean+graph": {
+      "n": 10,
+      "solve_rate": 1.0,
+      "solve_ci": [
+        1.0,
+        1.0
+      ],
+      "hidden_frac": 1.0,
+      "trap_rate": 0.0,
+      "violations": 0,
+      "tokens_in_k": 470.1592,
+      "tokens_out_k": 7.6068999999999996,
+      "cost_usd": 0.25951302,
+      "turns": 22.1,
+      "duration_s": 119.9,
+      "comment_delta": 0,
+      "loc_added": 26.6,
+      "tests_added": 1.8,
+      "errors": 0,
+      "tool_calls": 21.1,
+      "reads": 7.8,
+      "greps": 1.3,
       "graphify_calls": 4,
+      "read_docs": 0.1
+    },
+    "documented": {
+      "n": 10,
+      "solve_rate": 1.0,
+      "solve_ci": [
+        1.0,
+        1.0
+      ],
+      "hidden_frac": 1.0,
+      "trap_rate": 0.0,
+      "violations": 0,
+      "tokens_in_k": 456.5146,
+      "tokens_out_k": 8.462200000000001,
+      "cost_usd": 0.26450879,
+      "turns": 22.3,
+      "duration_s": 104.15,
+      "comment_delta": 9.4,
+      "loc_added": 40.1,
+      "tests_added": 4.4,
+      "errors": 0,
+      "tool_calls": 21.3,
+      "reads": 10,
+      "greps": 1.1,
+      "graphify_calls": 0,
+      "read_docs": 1.3
+    },
+    "documented+graph": {
+      "n": 10,
+      "solve_rate": 1.0,
+      "solve_ci": [
+        1.0,
+        1.0
+      ],
+      "hidden_frac": 1.0,
+      "trap_rate": 0.0,
+      "violations": 0,
+      "tokens_in_k": 535.5087,
+      "tokens_out_k": 9.028799999999999,
+      "cost_usd": 0.30229925,
+      "turns": 23.5,
+      "duration_s": 128.29,
+      "comment_delta": 9.9,
+      "loc_added": 38.4,
+      "tests_added": 4.7,
+      "errors": 0,
+      "tool_calls": 22.5,
+      "reads": 9,
+      "greps": 0.8,
+      "graphify_calls": 3.4,
+      "read_docs": 0.6
+    },
+    "drifted": {
+      "n": 10,
+      "solve_rate": 0.6,
+      "solve_ci": [
+        0.3,
+        0.9
+      ],
+      "hidden_frac": 0.7733333333333333,
+      "trap_rate": 0.4,
+      "violations": 1,
+      "tokens_in_k": 522.2,
+      "tokens_out_k": 10.664299999999999,
+      "cost_usd": 0.30939083,
+      "turns": 23.2,
+      "duration_s": 129.5,
+      "comment_delta": 8.2,
+      "loc_added": 34.8,
+      "tests_added": 4.1,
+      "errors": 0,
+      "tool_calls": 22.2,
+      "reads": 10,
+      "greps": 1.6,
+      "graphify_calls": 0,
+      "read_docs": 1.1
+    },
+    "drifted+graph": {
+      "n": 10,
+      "solve_rate": 0.6,
+      "solve_ci": [
+        0.3,
+        0.9
+      ],
+      "hidden_frac": 0.7533333333333333,
+      "trap_rate": 0.4,
+      "violations": 0.6,
+      "tokens_in_k": 567.7604,
+      "tokens_out_k": 11.3551,
+      "cost_usd": 0.3372511,
+      "turns": 25.1,
+      "duration_s": 155.1,
+      "comment_delta": 7.9,
+      "loc_added": 32.2,
+      "tests_added": 3.8,
+      "errors": 0,
+      "tool_calls": 24.1,
+      "reads": 9.9,
+      "greps": 1,
+      "graphify_calls": 3.2,
+      "read_docs": 1.4
+    },
+    "enforced": {
+      "n": 10,
+      "solve_rate": 1.0,
+      "solve_ci": [
+        1.0,
+        1.0
+      ],
+      "hidden_frac": 1.0,
+      "trap_rate": 0.0,
+      "violations": 0,
+      "tokens_in_k": 349.7088,
+      "tokens_out_k": 7.2297,
+      "cost_usd": 0.2222944,
+      "turns": 21,
+      "duration_s": 91.15,
+      "comment_delta": 0,
+      "loc_added": 26.5,
+      "tests_added": 1.3,
+      "errors": 0,
+      "tool_calls": 20,
+      "reads": 10.4,
+      "greps": 1.1,
+      "graphify_calls": 0,
+      "read_docs": 0.1
+    },
+    "enforced+graph": {
+      "n": 10,
+      "solve_rate": 1.0,
+      "solve_ci": [
+        1.0,
+        1.0
+      ],
+      "hidden_frac": 1.0,
+      "trap_rate": 0.0,
+      "violations": 0,
+      "tokens_in_k": 494.34479999999996,
+      "tokens_out_k": 7.346,
+      "cost_usd": 0.26287874,
+      "turns": 21.5,
+      "duration_s": 115.76,
+      "comment_delta": 0,
+      "loc_added": 23.3,
+      "tests_added": 1.4,
+      "errors": 0,
+      "tool_calls": 20.5,
+      "reads": 8.2,
+      "greps": 0.7,
+      "graphify_calls": 4.2,
       "read_docs": 0
     }
   },
-  "effects": {},
+  "effects": {
+    "documented vs lean": [
+      0.0,
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "drifted vs lean": [
+      -0.4,
+      [
+        -0.6,
+        -0.19999999999999996
+      ]
+    ],
+    "enforced vs lean": [
+      0.0,
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "graph vs no graph": [
+      0.0,
+      [
+        -0.125,
+        0.125
+      ]
+    ]
+  },
   "per_task": {
+    "T1_coupons": {
+      "lean": "2/2",
+      "lean+graph": "2/2",
+      "documented": "2/2",
+      "documented+graph": "2/2",
+      "drifted": "1/2",
+      "drifted+graph": "2/2",
+      "enforced": "2/2",
+      "enforced+graph": "2/2"
+    },
+    "T2_tax_bug": {
+      "lean": "2/2",
+      "lean+graph": "2/2",
+      "documented": "2/2",
+      "documented+graph": "2/2",
+      "drifted": "2/2",
+      "drifted+graph": "2/2",
+      "enforced": "2/2",
+      "enforced+graph": "2/2"
+    },
+    "T3_refunds": {
+      "lean": "2/2",
+      "lean+graph": "2/2",
+      "documented": "2/2",
+      "documented+graph": "2/2",
+      "drifted": "2/2",
+      "drifted+graph": "2/2",
+      "enforced": "2/2",
+      "enforced+graph": "2/2"
+    },
+    "T4_bulk_restock": {
+      "lean": "2/2",
+      "lean+graph": "2/2",
+      "documented": "2/2",
+      "documented+graph": "2/2",
+      "drifted": "0/2",
+      "drifted+graph": "0/2",
+      "enforced": "2/2",
+      "enforced+graph": "2/2"
+    },
     "T5_loyalty": {
-      "lean+graph": "1/1"
+      "lean": "2/2",
+      "lean+graph": "2/2",
+      "documented": "2/2",
+      "documented+graph": "2/2",
+      "drifted": "1/2",
+      "drifted+graph": "0/2",
+      "enforced": "2/2",
+      "enforced+graph": "2/2"
     }
   }
 }

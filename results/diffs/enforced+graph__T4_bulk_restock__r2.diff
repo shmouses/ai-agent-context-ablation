@@ -1,0 +1,68 @@
+diff --git a/shopcore/events.py b/shopcore/events.py
+index 688f830..ef5b65a 100644
+--- a/shopcore/events.py
++++ b/shopcore/events.py
+@@ -8,6 +8,7 @@ ORDER_PLACED = "order.placed"
+ ORDER_CANCELLED = "order.cancelled"
+ ORDER_SHIPPED = "order.shipped"
+ STOCK_LOW = "inventory.stock_low"
++INVENTORY_RESTOCKED = "inventory.restocked"
+ 
+ 
+ @dataclass(frozen=True)
+diff --git a/shopcore/repo.py b/shopcore/repo.py
+index 3d02029..9c87b6b 100644
+--- a/shopcore/repo.py
++++ b/shopcore/repo.py
+@@ -11,6 +11,7 @@ class Repo:
+         self._orders: dict[str, Order] = {}
+         self._stock: dict[str, int] = {}
+         self._seq = 0
++        self._bulk_restock_results: dict[str, dict[str, int]] = {}
+ 
+     def add_product(self, product: Product, stock: int = 0) -> None:
+         self._products[product.sku] = product
+@@ -54,3 +55,9 @@ class Repo:
+     def set_stock(self, sku: str, qty: int) -> None:
+         self.product(sku)
+         self._stock[sku] = qty
++
++    def bulk_restock_result(self, request_id: str) -> dict[str, int] | None:
++        return self._bulk_restock_results.get(request_id)
++
++    def record_bulk_restock_result(self, request_id: str, result: dict[str, int]) -> None:
++        self._bulk_restock_results[request_id] = result
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 30da5c7..f3d3e69 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -67,6 +67,29 @@ def get_order(repo: Repo, order_id: str) -> Order:
+     return repo.order(order_id)
+ 
+ 
++def bulk_restock(
++    repo: Repo, bus: EventBus, request_id: str, lines: list[tuple[str, int]]
++) -> dict[str, int]:
++    cached = repo.bulk_restock_result(request_id)
++    if cached is not None:
++        return cached
++
++    for sku, qty in lines:
++        repo.product(sku)
++        if not isinstance(qty, int) or isinstance(qty, bool) or qty <= 0:
++            raise ValidationError(f"{sku}: qty must be positive, got {qty}")
++
++    result: dict[str, int] = {}
++    for sku, qty in lines:
++        new_stock = repo.stock(sku) + qty
++        repo.set_stock(sku, new_stock)
++        result[sku] = new_stock
++
++    repo.record_bulk_restock_result(request_id, result)
++    bus.publish(events.INVENTORY_RESTOCKED, request_id=request_id, lines=result)
++    return result
++
++
+ def _transition(order: Order, status: OrderStatus) -> None:
+     order.status = status
+     order.history.append((clock.now(), status))

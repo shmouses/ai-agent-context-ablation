@@ -1,0 +1,106 @@
+diff --git a/shopcore/models.py b/shopcore/models.py
+index 5412465..bf9ec98 100644
+--- a/shopcore/models.py
++++ b/shopcore/models.py
+@@ -67,3 +67,4 @@ class Order:
+     created_at: datetime
+     status: OrderStatus = OrderStatus.PLACED
+     history: list[tuple[datetime, OrderStatus]] = field(default_factory=list)
++    loyalty_points: int = 0
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 30da5c7..0ce3c56 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -1,11 +1,15 @@
+ from __future__ import annotations
+ 
++from datetime import timedelta
++
+ from shopcore import clock, events, inventory, pricing
+ from shopcore.errors import InvalidTransition, ValidationError
+ from shopcore.events import EventBus
+ from shopcore.models import LineItem, Order, OrderStatus
+ from shopcore.repo import Repo
+ 
++LOYALTY_POINTS_LIFETIME = timedelta(days=365)
++
+ 
+ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[str, int]]) -> Order:
+     if not lines:
+@@ -28,6 +32,7 @@ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[s
+ 
+     totals = pricing.compute_totals(customer.tier, customer.region, items)
+     created = clock.now()
++    earned_points = (totals.subtotal - totals.discount).cents // 100
+     order = Order(
+         id=repo.next_order_id(),
+         customer_id=customer.id,
+@@ -35,6 +40,7 @@ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[s
+         totals=totals,
+         created_at=created,
+         history=[(created, OrderStatus.PLACED)],
++        loyalty_points=earned_points,
+     )
+     repo.save_order(order)
+     bus.publish(events.ORDER_PLACED, order_id=order.id, customer_id=customer.id, total_cents=totals.total.cents)
+@@ -67,6 +73,16 @@ def get_order(repo: Repo, order_id: str) -> Order:
+     return repo.order(order_id)
+ 
+ 
++def loyalty_balance(repo: Repo, customer_id: str) -> int:
++    repo.customer(customer_id)
++    now = clock.now()
++    return sum(
++        order.loyalty_points
++        for order in repo.orders_for(customer_id)
++        if order.status is not OrderStatus.CANCELLED and now - order.created_at < LOYALTY_POINTS_LIFETIME
++    )
++
++
+ def _transition(order: Order, status: OrderStatus) -> None:
+     order.status = status
+     order.history.append((clock.now(), status))
+diff --git a/tests/test_orders.py b/tests/test_orders.py
+index 7e67d27..a1f8106 100644
+--- a/tests/test_orders.py
++++ b/tests/test_orders.py
+@@ -1,4 +1,6 @@
+-from shopcore import api
++from datetime import timedelta
++
++from shopcore import api, services
+ from shopcore.events import ORDER_CANCELLED, ORDER_PLACED, STOCK_LOW
+ 
+ 
+@@ -49,3 +51,31 @@ def test_cancel_releases_stock(ctx):
+ def test_low_stock_event(ctx):
+     place(ctx, "c_std", [("BOOK", 3)])
+     assert any(e.name == STOCK_LOW and e.payload["sku"] == "BOOK" for e in ctx.bus.published)
++
++
++def test_loyalty_points_earned_floor_of_amount_after_discount(ctx):
++    res = place(ctx, "c_tx", [("MUG", 3)])
++    assert res["body"]["discount_cents"] == 188
++    assert services.loyalty_balance(ctx.repo, "c_tx") == 35
++
++
++def test_loyalty_points_accumulate_across_orders(ctx):
++    place(ctx, "c_std", [("MUG", 2), ("BOOK", 1)])
++    place(ctx, "c_std", [("TEE", 1)])
++    assert services.loyalty_balance(ctx.repo, "c_std") == 65 + 25
++
++
++def test_cancel_order_removes_loyalty_points(ctx):
++    oid = place(ctx, "c_std", [("TEE", 3)])["body"]["id"]
++    assert services.loyalty_balance(ctx.repo, "c_std") == 75
++    api.handle_cancel_order(ctx, {"order_id": oid})
++    assert services.loyalty_balance(ctx.repo, "c_std") == 0
++
++
++def test_loyalty_points_expire_after_365_days(ctx, frozen):
++    place(ctx, "c_std", [("TEE", 1)])
++    assert services.loyalty_balance(ctx.repo, "c_std") == 25
++    frozen.advance(timedelta(days=364))
++    assert services.loyalty_balance(ctx.repo, "c_std") == 25
++    frozen.advance(timedelta(days=1))
++    assert services.loyalty_balance(ctx.repo, "c_std") == 0
