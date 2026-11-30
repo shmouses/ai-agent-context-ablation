@@ -18,7 +18,7 @@ A code knowledge graph (graphify) added tokens and changed nothing on a repo thi
 It's a test of Lauren Tan's argument in "All Code Is Slop (Except Mine)": invest in architecture, lint and tests before prose. On this evidence she's right, with one refinement: the danger is stale guidance, and that's what a CLAUDE.md is.
 
 Write-up, with the caveats: https://shmouses.github.io/writing/stale-docs-coding-agents/
-Code, tasks and all 80 session logs: https://github.com/shmouses/slop-bench
+Code, tasks and all 80 session logs: https://github.com/shmouses/ai-agent-context-ablation
 
 ## X (thread)
 
@@ -31,4 +31,4 @@ Rules as tests: 100%, +16% cost
 
 2/ Agents ignored a stale "do not change this bug" comment every time; the task contradicted it. They followed stale *how-to* advice straight into bugs. The danger is stale guidance, which is what a CLAUDE.md is.
 
-3/ A code knowledge graph added tokens and changed no outcomes on a small repo. Write-up: https://shmouses.github.io/writing/stale-docs-coding-agents/ Data: https://github.com/shmouses/slop-bench
+3/ A code knowledge graph added tokens and changed no outcomes on a small repo. Write-up: https://shmouses.github.io/writing/stale-docs-coding-agents/ Data: https://github.com/shmouses/ai-agent-context-ablation

@@ -28,7 +28,7 @@ I also added a code knowledge graph (graphify) to every version. It added tokens
 The caveats matter: one small Python codebase, one model, two runs per cell. Three versions hit 100%, so the tasks were too easy to separate them. The stale-docs effect is the one that clears the noise.
 
 Write-up: https://shmouses.github.io/writing/stale-docs-coding-agents/
-Code, tasks and all 80 session logs: https://github.com/shmouses/slop-bench
+Code, tasks and all 80 session logs: https://github.com/shmouses/ai-agent-context-ablation
 
 What's in your CLAUDE.md that nobody has checked in six months?
 

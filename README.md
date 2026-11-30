@@ -1,4 +1,4 @@
-# slop-bench
+# AI agent context ablation
 
 Does more prose in a repo (markdown files, docstrings, inline comments) make a coding agent more accurate, less accurate, or just more expensive? And does an enforced rule beat a written one, as Lauren Tan argues in *All Code Is Slop (Except Mine)* and builds into [pstack](https://github.com/cursor/plugins/tree/main/pstack)? Does a [graphify](https://github.com/Graphify-Labs/graphify) knowledge graph change the answer?
 

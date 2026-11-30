@@ -148,7 +148,7 @@ def main() -> int:
     ap.add_argument("--tasks", default=",".join(TASKS))
     args = ap.parse_args()
 
-    workroot = Path(tempfile.gettempdir()) / "slopbench" / "runs"
+    workroot = Path(tempfile.gettempdir()) / "context-ablation" / "runs"
     workroot.mkdir(parents=True, exist_ok=True)
     (workroot / "empty-mcp.json").write_text('{"mcpServers": {}}')
     RESULTS.mkdir(exist_ok=True)
