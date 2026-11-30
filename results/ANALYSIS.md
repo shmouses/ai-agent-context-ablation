@@ -85,7 +85,85 @@ Agents copy the style they see. In a commented repo they wrote 50% more code, ab
 - Drifted rule breaks fell from 1.0 to 0.6 per run with the graph, but solve rate didn't move. A structural graph can show where the clock is used. It can't say that the comment calling the clock "legacy" is wrong.
 - On a 570-line repo, grep already finds everything. Graphs are reported to help on large repositories, and this experiment doesn't test that.
 
-## 6. Hypotheses, final verdicts
+### Why the graph raised cost: where the tokens went
+
+From the tool results recorded in the logs ([behaviour.json](behaviour.json), `harness/behaviour_analysis.py`):
+
+| Version | Graph output per run | Fewer file-read chars with graph | Extra turns with graph | Added to the first turn |
+|---|---|---|---|---|
+| lean | 7.6k chars | −1.9k | +3.3 | +444 tokens |
+| documented | 6.8k chars | −2.0k | +1.2 | +289 tokens |
+| drifted | 5.6k chars | −0.8k | +0.5 | +290 tokens |
+| enforced | 9.0k chars | −6.7k | +3.4 | +444 tokens |
+
+The graph replaced some file reading, but each query returned 3–4 times more text than it saved. That text then stays in the context and is re-read on every later turn. The `CLAUDE.md` section and hooks graphify installs add only ~300–450 tokens up front, so the overhead is the queries, not the setup.
+
+![Tool output by source](tool_output.png)
+
+### How this compares with the graph literature
+
+The papers and this experiment don't actually disagree. They measure different things.
+
+- **What the papers measure:** finding the right code in big repositories. [RepoGraph](https://arxiv.org/abs/2410.14684) (ICLR 2025) reports gains on SWE-bench Lite, whose repos have hundreds of files, and argues that agents without a global view fixate on local files. 2026 work such as [RPG-Encoder](https://arxiv.org/abs/2602.02084) and [LARGER](https://arxiv.org/abs/2605.16352) also reports *localization* gains on SWE-bench Verified and Live.
+- **What this experiment measures:** whether the agent follows the codebase's conventions in a 12-file repo, where locating the code takes one `ls`. The graph had nothing to find.
+- **Token savings are the weakest claim in the literature.** graphify's "71.5× fewer tokens" is self-reported on one corpus (see [the literature review](../docs/literature-review.md)). A 2026 report on [engineering reliable coding agents](https://arxiv.org/abs/2608.13867) cautions that serializing a graph to text loses structure, and that retrieval gains are often misattributed when localization, context and patch generation aren't evaluated separately. [TokenEconomizer](https://arxiv.org/abs/2610.22732) treats structural context tools (Aider's repo map, Serena) as one fixed strategy among several, not a guaranteed saving.
+- **What an AST graph can't do:** encode intent. Every failure here came from wrong *instructions*, and a call graph doesn't contain instructions.
+
+Expectation for a follow-up: a graph pays off once finding the code becomes the hard part, in large repos or cross-module changes. Rerunning the graph arms on a real 50k+ line repository would test that.
+
+## 6. How agents spent their turns
+
+All from recorded events: per-turn token usage reported by Claude Code, tool calls, and tool-result sizes. Tool-output tokens are estimated as characters ÷ 4 and are labelled as an estimate where used.
+
+### Context grows faster with prose
+
+| Condition | Context on turn 1 | Context on the last turn | Calls before first edit |
+|---|---|---|---|
+| lean | 17.7k | 31.9k | 10.8 |
+| enforced | 17.7k | 36.0k | 12.5 |
+| documented | 18.8k | 38.4k | 11.6 |
+| drifted | 18.8k | 41.2k | 12.0 |
+| *+ graph (range across versions)* | *+0.3–0.4k* | *+3.6–6.8k* | *−0.8 to +2.2* |
+
+- About 17.7k tokens of every first turn are Claude Code's own system prompt and tool definitions, the same in every version.
+- The docs add only ~1.1k tokens up front (`CLAUDE.md` is loaded automatically). **The cost of prose comes later:** documented agents read ~47% more file content (21.5k vs 14.7k chars per run) and take more turns, so the context they carry grows faster.
+- Enforced agents also read more (21.2k chars) because they open `tests/test_architecture.py`, but they finish with less context than the documented ones.
+
+![Context growth per turn](context_growth.png)
+![First-turn context](start_context.png)
+
+### Docs steer what agents open, in both directions
+
+| Version | Opened a `.md` doc | Opened `legacy_pricing.py` | Opened `clock.py` |
+|---|---|---|---|
+| lean | 1/20 | 4/20 | 4/20 |
+| documented | 11/20 | **0/20** | 5/20 |
+| drifted | 14/20 | **9/20** | 5/20 |
+| enforced | 1/20 | 4/20 | 4/20 |
+
+The same module was opened 0 times when accurate docs called it deprecated, and 9 times when stale docs called it "finance-approved". Docs act as a navigation prior: agents go where the prose points.
+
+### Reading the code didn't override the docs
+
+In all 4 drifted loyalty-points runs the agent opened `clock.py`, so it saw the real, working shop clock. In 3 of the 4 it still called `datetime.now`, because the drifted `CLAUDE.md` said `shopcore.clock` was a legacy shim. **When the docs and the code disagreed, the docs won.**
+
+### Cost by task
+
+![Cost by task and condition](cost_heatmap.png)
+
+- **Coupons is the most expensive task in both prose versions** ($0.38–0.45 per run, against $0.25–0.34 in lean and enforced). It's the task the docs say the most about: money rules and the legacy helper.
+- **Drifted loyalty points is the single most expensive cell** ($0.47).
+- **The failing bulk-restock runs were cheap** ($0.16–0.24, below the median). They confidently built the wrong thing quickly.
+
+Every run is plotted below. Failed runs span the whole range, from 15 turns and $0.16 to the most expensive run of the experiment (38 turns, $0.64). **Failure isn't visible from cost or effort.**
+
+![Cost vs turns](cost_vs_turns.png)
+
+### Testing behaviour
+
+Agents ran the test suite 1.3–1.8 times per run in every condition. Running tests didn't separate success from failure: the failing runs tested too, and passed their own tests.
+
+## 7. Hypotheses, final verdicts
 
 | | Hypothesis | Verdict | Evidence |
 |---|---|---|---|
@@ -94,7 +172,7 @@ Agents copy the style they see. In a commented repo they wrote 50% more code, ab
 | H3 | Enforced rules beat both prose arms | **Partly**: beats stale prose; ties accurate prose at lower cost; ceiling hides the rest | 100%; +17% cost; rules never had to fire |
 | H4 | A graph changes navigation cost more than accuracy | **Supported** | 0 outcome changes; +9–36% cost |
 
-## 7. Threats to validity
+## 8. Threats to validity
 
 1. **Ceiling effect.** Three versions scored 100%, so differences among them can't be measured. Harder tasks or a weaker model are needed.
 2. **One small synthetic repo, one model** (Claude Sonnet 5 via Claude Code 2.1.273), two replicates per cell.

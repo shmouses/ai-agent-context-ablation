@@ -17,7 +17,7 @@ Write-up: [Stale docs make coding agents worse. Accurate docs mostly make them m
 
 Each version ran with and without a [graphify](https://github.com/Graphify-Labs/graphify) knowledge graph. The graph changed no outcomes and added 9–36% to cost.
 
-- Full analysis, with significance tests and charts: [results/ANALYSIS.md](results/ANALYSIS.md)
+- Full analysis, with significance tests, behaviour from the logs, and 13 charts: [results/ANALYSIS.md](results/ANALYSIS.md)
 - Short interpretation: [results/REPORT.md](results/REPORT.md)
 - Every number: [results/summary.md](results/summary.md) and [results/analysis.json](results/analysis.json)
 - Design and hypotheses: [docs/design.md](docs/design.md)
@@ -32,6 +32,8 @@ Each version ran with and without a [graphify](https://github.com/Graphify-Labs/
 5. **Prose begets prose.** In documented repos the agent added ~9 comment lines and ~4 tests per task, against 0 and 0.2 in the lean repo. Each task leaves more text for the next agent to read and for someone to keep accurate.
 6. **Encode conventions as checks.** Rules written as failing tests gave the same outcome as accurate docs for less than half the extra cost, added no prose, and can't silently go stale. (Caveat: in this experiment no agent ever tripped a rule, so enforcement was never shown *catching* a mistake. See "What's next".)
 7. **A code graph doesn't pay for itself on a small repo.** Agents used it 3–4 times per task, searched slightly less, and spent more overall. It maps structure, not intent, so it can't flag a wrong comment.
+8. **Docs steer what agents open, and beat the code when they disagree.** The deprecated `legacy_pricing.py` was opened in 0/20 runs when accurate docs called it deprecated, and 9/20 when stale docs called it "finance-approved". In 3 of 4 drifted loyalty runs the agent opened `clock.py`, saw the working clock, and still used `datetime.now` because `CLAUDE.md` said to.
+9. **Prose costs most in the middle of a run, not at the start.** `CLAUDE.md` adds only ~1k tokens to the first turn. Documented agents then read ~47% more file content, and their context grows faster (final context 38k vs 32k tokens).
 
 These results support Lauren Tan's argument in *All Code Is Slop (Except Mine)* (architecture, then lint and types, then tests, with docs last), with one refinement: the danger is stale guidance in particular.
 
@@ -48,7 +50,8 @@ harness/validate_tasks.py proves each hidden suite fails on base and passes with
 harness/run.py            one isolated headless `claude -p` session per cell, then grades it
 harness/grade.py          hidden tests, the original tests, the 6 rules, diff size, comments added
 harness/analyze.py        summary tables, bootstrap CIs, basic charts
-harness/deep_analysis.py  significance tests, cost per solved task, per-rule and per-task breakdowns, behaviour from logs
+harness/deep_analysis.py  significance tests, cost per solved task, per-rule and per-task breakdowns
+harness/behaviour_analysis.py  from the raw logs: context growth per turn, tool-output sources, files opened, cost by task
 results/                  runs.jsonl (one row per run), raw/ (full tool-call logs), diffs/, reports, charts
 ```
 
@@ -74,6 +77,7 @@ python harness/build_variants.py          # builds variants/ (8 conditions) and 
 python harness/run.py --reps 2 --parallel 4
 python harness/analyze.py                 # results/summary.md + charts
 python harness/deep_analysis.py           # results/analysis.json + more charts
+python harness/behaviour_analysis.py      # results/behaviour.json + behaviour charts
 ```
 
 - **Cost and time:** about $0.25 per run; 80 runs take about an hour at `--parallel 4`. On a Claude subscription a full batch can hit the 5-hour usage limit. The runner records those rows as errors, so move them out of `runs.jsonl` and run again.

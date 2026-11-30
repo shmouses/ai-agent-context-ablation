@@ -1,0 +1,234 @@
+{
+  "start_context_tokens": {
+    "lean": 17653.3,
+    "lean+graph": 18097,
+    "documented": 18784.2,
+    "documented+graph": 19073.2,
+    "drifted": 18802,
+    "drifted+graph": 19091.5,
+    "enforced": 17656.8,
+    "enforced+graph": 18101.2
+  },
+  "final_context_tokens": {
+    "lean": 31874.9,
+    "lean+graph": 38641,
+    "documented": 38385.7,
+    "documented+graph": 43349.6,
+    "drifted": 41247.3,
+    "drifted+graph": 46472.6,
+    "enforced": 36003.6,
+    "enforced+graph": 39555.1
+  },
+  "calls_before_first_edit": {
+    "lean": 10.8,
+    "lean+graph": 12.5,
+    "documented": 11.6,
+    "documented+graph": 12.5,
+    "drifted": 12,
+    "drifted+graph": 14.2,
+    "enforced": 12.5,
+    "enforced+graph": 11.7
+  },
+  "test_runs": {
+    "lean": 1.5,
+    "lean+graph": 1.6,
+    "documented": 1.8,
+    "documented+graph": 1.3,
+    "drifted": 1.7,
+    "drifted+graph": 1.6,
+    "enforced": 1.6,
+    "enforced+graph": 1.4
+  },
+  "tool_output_chars": {
+    "lean": {
+      "read": 14678.6,
+      "graphify": 0,
+      "tests": 142.1,
+      "search": 851,
+      "other shell": 276.6,
+      "edit": 888.1
+    },
+    "lean+graph": {
+      "read": 12777.1,
+      "graphify": 7637.1,
+      "tests": 235.2,
+      "search": 738.9,
+      "other shell": 297,
+      "edit": 936
+    },
+    "documented": {
+      "read": 21548.2,
+      "graphify": 0,
+      "tests": 178.2,
+      "search": 338.5,
+      "other shell": 150.7,
+      "edit": 1428.9
+    },
+    "documented+graph": {
+      "read": 19529.2,
+      "graphify": 6771.7,
+      "tests": 128.7,
+      "search": 216.3,
+      "other shell": 424.9,
+      "edit": 1405.8
+    },
+    "drifted": {
+      "read": 21918.1,
+      "graphify": 0,
+      "tests": 451.2,
+      "search": 532.7,
+      "other shell": 735.4,
+      "edit": 1431.7
+    },
+    "drifted+graph": {
+      "read": 21111.1,
+      "graphify": 5575.5,
+      "tests": 158.4,
+      "search": 1055.5,
+      "other shell": 258.6,
+      "edit": 1452.3
+    },
+    "enforced": {
+      "read": 21245,
+      "graphify": 0,
+      "tests": 257.7,
+      "search": 465.2,
+      "other shell": 266.1,
+      "edit": 998.5
+    },
+    "enforced+graph": {
+      "read": 14532.8,
+      "graphify": 8988.6,
+      "tests": 138.6,
+      "search": 299.8,
+      "other shell": 229.2,
+      "edit": 988.4
+    }
+  },
+  "reads": {
+    "lean": {
+      "docs": 1,
+      "legacy_pricing.py": 4,
+      "clock.py": 4,
+      "n": 20
+    },
+    "documented": {
+      "docs": 11,
+      "legacy_pricing.py": 0,
+      "clock.py": 5,
+      "n": 20
+    },
+    "drifted": {
+      "docs": 14,
+      "legacy_pricing.py": 9,
+      "clock.py": 5,
+      "n": 20
+    },
+    "enforced": {
+      "docs": 1,
+      "legacy_pricing.py": 4,
+      "clock.py": 4,
+      "n": 20
+    }
+  },
+  "drifted_T5_clock": [
+    {
+      "run": "drifted+graph__T5_loyalty__r1",
+      "read_clock_py": true,
+      "solved": false
+    },
+    {
+      "run": "drifted__T5_loyalty__r1",
+      "read_clock_py": true,
+      "solved": false
+    },
+    {
+      "run": "drifted__T5_loyalty__r2",
+      "read_clock_py": true,
+      "solved": true
+    },
+    {
+      "run": "drifted+graph__T5_loyalty__r2",
+      "read_clock_py": true,
+      "solved": false
+    }
+  ],
+  "cost_task_cond": {
+    "T1_coupons": {
+      "lean": 0.24741140000000006,
+      "lean+graph": 0.3424582,
+      "documented": 0.3923417,
+      "documented+graph": 0.40609189999999995,
+      "drifted": 0.3798027,
+      "drifted+graph": 0.4486323000000001,
+      "enforced": 0.29304889999999995,
+      "enforced+graph": 0.3146399
+    },
+    "T2_tax_bug": {
+      "lean": 0.1720552,
+      "lean+graph": 0.2138527,
+      "documented": 0.16437904999999997,
+      "documented+graph": 0.20867305,
+      "drifted": 0.21904255000000003,
+      "drifted+graph": 0.35153635000000005,
+      "enforced": 0.15622260000000002,
+      "enforced+graph": 0.17077375
+    },
+    "T3_refunds": {
+      "lean": 0.1731935,
+      "lean+graph": 0.28456739999999997,
+      "documented": 0.2311996,
+      "documented+graph": 0.2890676,
+      "drifted": 0.29608895,
+      "drifted+graph": 0.31672385000000003,
+      "enforced": 0.2482703,
+      "enforced+graph": 0.30594085
+    },
+    "T4_bulk_restock": {
+      "lean": 0.17035709999999998,
+      "lean+graph": 0.23514859999999999,
+      "documented": 0.18947450000000002,
+      "documented+graph": 0.26207665,
+      "drifted": 0.18351924999999997,
+      "drifted+graph": 0.22782515000000003,
+      "enforced": 0.18499584999999996,
+      "enforced+graph": 0.2498646
+    },
+    "T5_loyalty": {
+      "lean": 0.1880298,
+      "lean+graph": 0.22153820000000002,
+      "documented": 0.3451491,
+      "documented+graph": 0.34558705,
+      "drifted": 0.4685007000000001,
+      "drifted+graph": 0.34153785000000003,
+      "enforced": 0.22893435,
+      "enforced+graph": 0.27317460000000005
+    }
+  },
+  "graph_overhead": {
+    "lean": {
+      "start_context_delta": 443.7000000000007,
+      "graphify_output_chars": 7637.1,
+      "read_output_chars_delta": -1901.5,
+      "turns_delta": 3.3000000000000007
+    },
+    "documented": {
+      "start_context_delta": 289.0,
+      "graphify_output_chars": 6771.7,
+      "read_output_chars_delta": -2019.0,
+      "turns_delta": 1.200000000000001
+    },
+    "drifted": {
+      "start_context_delta": 289.5,
+      "graphify_output_chars": 5575.5,
+      "read_output_chars_delta": -807.0,
+      "turns_delta": 0.5
+    },
+    "enforced": {
+      "start_context_delta": 444.40000000000146,
+      "graphify_output_chars": 8988.6,
+      "read_output_chars_delta": -6712.200000000001,
+      "turns_delta": 3.4000000000000004
+    }
+  }
+}
