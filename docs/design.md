@@ -2,7 +2,7 @@
 
 ## Claim under test
 
-Lauren Tan (poteto), author of the [pstack](https://github.com/cursor/plugins/tree/main/pstack) plugin, argues in *All Code Is Slop (Except Mine)* that trust in agent-written code comes from the environment, not from prose. Her ordering of investments, most valuable first: architecture, then lint/types, then runtime verification, then natural-language rules and docs. She also argues that comments and markdown often turn into slop that agents copy and use to justify bad code. pstack puts this into practice: a `no-comments` skill, a "Comment Sicko" agent that deletes comments, and a `/correct` skill that "fixes each [mistake class] at the highest level that works (architecture, then types, lint, and ci, then tests, with docs last)".
+Lauren Tan (poteto), author of the [pstack](https://github.com/cursor/plugins/tree/main/pstack) plugin, argues in [*All Code Is Slop (Except Mine)*](https://www.youtube.com/watch?v=O_zcc6Xl12g) that trust in agent-written code comes from the environment, not from prose. Her ordering of investments, most valuable first: architecture, then lint/types, then runtime verification, then natural-language rules and docs. She also argues that comments and markdown often turn into slop that agents copy and use to justify bad code. pstack puts this into practice: a `no-comments` skill, a "Comment Sicko" agent that deletes comments, and a `/correct` skill that "fixes each [mistake class] at the highest level that works (architecture, then types, lint, and ci, then tests, with docs last)".
 
 Testable form:
 

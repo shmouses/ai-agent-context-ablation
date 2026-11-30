@@ -45,7 +45,7 @@ Robustness: in 38 of 40 cells both replicates had the same outcome. Only drifted
 9. **Prose costs most in the middle of a run, not at the start.** `CLAUDE.md` adds only ~1k tokens to the first turn. Documented agents then read ~47% more file content, and their context grows faster (final context 38k vs 32k tokens).
 10. **Drift survives repair.** All four agents that fixed the tax bug corrected `docs/architecture.md`, but only one also fixed the stale rule in `CLAUDE.md`. The other three left the wrong instruction for the next agent.
 
-These results support Lauren Tan's argument in *All Code Is Slop (Except Mine)* (architecture, then lint and types, then tests, with docs last), with one refinement: the danger is stale guidance in particular.
+These results support Lauren Tan's argument in [*All Code Is Slop (Except Mine)*](https://www.youtube.com/watch?v=O_zcc6Xl12g) (architecture, then lint and types, then tests, with docs last), with one refinement: the danger is stale guidance in particular.
 
 ## How it works
 
