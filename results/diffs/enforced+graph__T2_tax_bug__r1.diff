@@ -1,0 +1,12 @@
+diff --git a/shopcore/pricing.py b/shopcore/pricing.py
+index e643f0a..aef3e0a 100644
+--- a/shopcore/pricing.py
++++ b/shopcore/pricing.py
+@@ -42,5 +42,6 @@ def compute_totals(tier: Tier, region: str, items: list[LineItem]) -> Totals:
+     gross = subtotal(items)
+     discount = tier_discount(tier, gross)
+     taxable = subtotal([i for i in items if i.taxable])
+-    tax = tax_for(region, taxable)
++    taxable_after_discount = taxable - tier_discount(tier, taxable)
++    tax = tax_for(region, taxable_after_discount)
+     return Totals(subtotal=gross, discount=discount, tax=tax)

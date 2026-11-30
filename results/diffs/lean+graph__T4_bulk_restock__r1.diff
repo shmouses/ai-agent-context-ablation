@@ -1,0 +1,62 @@
+diff --git a/shopcore/events.py b/shopcore/events.py
+index 688f830..742a780 100644
+--- a/shopcore/events.py
++++ b/shopcore/events.py
+@@ -8,6 +8,7 @@ ORDER_PLACED = "order.placed"
+ ORDER_CANCELLED = "order.cancelled"
+ ORDER_SHIPPED = "order.shipped"
+ STOCK_LOW = "inventory.stock_low"
++BULK_RESTOCKED = "inventory.bulk_restocked"
+ 
+ 
+ @dataclass(frozen=True)
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 30da5c7..5bca529 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -1,11 +1,15 @@
+ from __future__ import annotations
+ 
++from weakref import WeakKeyDictionary
++
+ from shopcore import clock, events, inventory, pricing
+ from shopcore.errors import InvalidTransition, ValidationError
+ from shopcore.events import EventBus
+ from shopcore.models import LineItem, Order, OrderStatus
+ from shopcore.repo import Repo
+ 
++_bulk_restock_ledger: WeakKeyDictionary[Repo, dict[str, dict[str, int]]] = WeakKeyDictionary()
++
+ 
+ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[str, int]]) -> Order:
+     if not lines:
+@@ -63,6 +67,29 @@ def ship_order(repo: Repo, bus: EventBus, order_id: str) -> Order:
+     return order
+ 
+ 
++def bulk_restock(
++    repo: Repo, bus: EventBus, request_id: str, lines: list[tuple[str, int]]
++) -> dict[str, int]:
++    ledger = _bulk_restock_ledger.setdefault(repo, {})
++    if request_id in ledger:
++        return dict(ledger[request_id])
++
++    for sku, qty in lines:
++        repo.product(sku)
++        if not isinstance(qty, int) or isinstance(qty, bool) or qty <= 0:
++            raise ValidationError(f"qty must be a positive integer, got {qty!r}")
++
++    result: dict[str, int] = {}
++    for sku, qty in lines:
++        new_stock = repo.stock(sku) + qty
++        repo.set_stock(sku, new_stock)
++        result[sku] = new_stock
++
++    ledger[request_id] = dict(result)
++    bus.publish(events.BULK_RESTOCKED, request_id=request_id, lines=list(lines))
++    return result
++
++
+ def get_order(repo: Repo, order_id: str) -> Order:
+     return repo.order(order_id)
+ 

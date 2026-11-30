@@ -1,0 +1,92 @@
+diff --git a/shopcore/repo.py b/shopcore/repo.py
+index 3d02029..41f781b 100644
+--- a/shopcore/repo.py
++++ b/shopcore/repo.py
+@@ -1,5 +1,7 @@
+ from __future__ import annotations
+ 
++from datetime import datetime
++
+ from shopcore.errors import NotFound
+ from shopcore.models import Customer, Order, Product
+ 
+@@ -10,6 +12,7 @@ class Repo:
+         self._customers: dict[str, Customer] = {}
+         self._orders: dict[str, Order] = {}
+         self._stock: dict[str, int] = {}
++        self._loyalty: dict[str, tuple[str, int, datetime]] = {}
+         self._seq = 0
+ 
+     def add_product(self, product: Product, stock: int = 0) -> None:
+@@ -54,3 +57,12 @@ class Repo:
+     def set_stock(self, sku: str, qty: int) -> None:
+         self.product(sku)
+         self._stock[sku] = qty
++
++    def add_loyalty_points(self, order_id: str, customer_id: str, points: int, earned_at: datetime) -> None:
++        self._loyalty[order_id] = (customer_id, points, earned_at)
++
++    def remove_loyalty_points(self, order_id: str) -> None:
++        self._loyalty.pop(order_id, None)
++
++    def loyalty_entries_for(self, customer_id: str) -> list[tuple[int, datetime]]:
++        return [(points, earned_at) for cid, points, earned_at in self._loyalty.values() if cid == customer_id]
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 30da5c7..fadb319 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -1,11 +1,15 @@
+ from __future__ import annotations
+ 
++from datetime import timedelta
++
+ from shopcore import clock, events, inventory, pricing
+ from shopcore.errors import InvalidTransition, ValidationError
+ from shopcore.events import EventBus
+-from shopcore.models import LineItem, Order, OrderStatus
++from shopcore.models import LineItem, Order, OrderStatus, Totals
+ from shopcore.repo import Repo
+ 
++LOYALTY_POINTS_EXPIRY = timedelta(days=365)
++
+ 
+ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[str, int]]) -> Order:
+     if not lines:
+@@ -37,6 +41,7 @@ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[s
+         history=[(created, OrderStatus.PLACED)],
+     )
+     repo.save_order(order)
++    repo.add_loyalty_points(order.id, customer.id, _loyalty_points_earned(totals), created)
+     bus.publish(events.ORDER_PLACED, order_id=order.id, customer_id=customer.id, total_cents=totals.total.cents)
+     return order
+ 
+@@ -49,6 +54,7 @@ def cancel_order(repo: Repo, bus: EventBus, order_id: str) -> Order:
+         inventory.release(repo, item.sku, item.qty)
+     _transition(order, OrderStatus.CANCELLED)
+     repo.save_order(order)
++    repo.remove_loyalty_points(order.id)
+     bus.publish(events.ORDER_CANCELLED, order_id=order.id)
+     return order
+ 
+@@ -67,6 +73,21 @@ def get_order(repo: Repo, order_id: str) -> Order:
+     return repo.order(order_id)
+ 
+ 
++def loyalty_balance(repo: Repo, customer_id: str) -> int:
++    repo.customer(customer_id)
++    now = clock.now()
++    return sum(
++        points
++        for points, earned_at in repo.loyalty_entries_for(customer_id)
++        if now < earned_at + LOYALTY_POINTS_EXPIRY
++    )
++
++
++def _loyalty_points_earned(totals: Totals) -> int:
++    earned_on = totals.subtotal - totals.discount
++    return earned_on.cents // 100
++
++
+ def _transition(order: Order, status: OrderStatus) -> None:
+     order.status = status
+     order.history.append((clock.now(), status))

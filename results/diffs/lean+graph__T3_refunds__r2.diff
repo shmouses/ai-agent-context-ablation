@@ -1,0 +1,98 @@
+diff --git a/shopcore/api.py b/shopcore/api.py
+index 55a7519..7011faa 100644
+--- a/shopcore/api.py
++++ b/shopcore/api.py
+@@ -59,6 +59,18 @@ def handle_ship_order(ctx: AppContext, payload: dict[str, Any]) -> Response:
+     return {"status": 200, "body": _order_body(order)}
+ 
+ 
++def handle_refund_order(ctx: AppContext, payload: dict[str, Any]) -> Response:
++    try:
++        order_id = _require_str(payload, "order_id")
++        amount_cents = _require_positive_int(payload, "amount_cents")
++        order = services.refund_order(ctx.repo, ctx.bus, order_id, amount_cents)
++    except DomainError as err:
++        return _error(err)
++    body = _order_body(order)
++    body["refunded_cents"] = order.refunded_cents
++    return {"status": 200, "body": body}
++
++
+ def _require_str(payload: dict[str, Any], key: str) -> str:
+     value = payload.get(key)
+     if not isinstance(value, str) or not value:
+@@ -66,6 +78,13 @@ def _require_str(payload: dict[str, Any], key: str) -> str:
+     return value
+ 
+ 
++def _require_positive_int(payload: dict[str, Any], key: str) -> int:
++    value = payload.get(key)
++    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
++        raise ValidationError(f"{key} must be a positive integer", code=f"invalid_{key}")
++    return value
++
++
+ def _parse_lines(raw: Any) -> list[tuple[str, int]]:
+     if not isinstance(raw, list):
+         raise ValidationError("lines must be a list", code="invalid_lines")
+diff --git a/shopcore/events.py b/shopcore/events.py
+index 688f830..9c80437 100644
+--- a/shopcore/events.py
++++ b/shopcore/events.py
+@@ -7,6 +7,7 @@ from typing import Any, Callable
+ ORDER_PLACED = "order.placed"
+ ORDER_CANCELLED = "order.cancelled"
+ ORDER_SHIPPED = "order.shipped"
++ORDER_REFUNDED = "order.refunded"
+ STOCK_LOW = "inventory.stock_low"
+ 
+ 
+diff --git a/shopcore/models.py b/shopcore/models.py
+index 5412465..2cae005 100644
+--- a/shopcore/models.py
++++ b/shopcore/models.py
+@@ -17,6 +17,7 @@ class OrderStatus(str, Enum):
+     PLACED = "placed"
+     CANCELLED = "cancelled"
+     SHIPPED = "shipped"
++    REFUNDED = "refunded"
+ 
+ 
+ @dataclass(frozen=True)
+@@ -67,3 +68,4 @@ class Order:
+     created_at: datetime
+     status: OrderStatus = OrderStatus.PLACED
+     history: list[tuple[datetime, OrderStatus]] = field(default_factory=list)
++    refunded_cents: int = 0
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 30da5c7..e257f71 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -63,6 +63,27 @@ def ship_order(repo: Repo, bus: EventBus, order_id: str) -> Order:
+     return order
+ 
+ 
++def refund_order(repo: Repo, bus: EventBus, order_id: str, amount_cents: int) -> Order:
++    order = repo.order(order_id)
++    if order.status not in (OrderStatus.PLACED, OrderStatus.SHIPPED):
++        raise InvalidTransition(f"cannot refund order in status {order.status.value}")
++    total_cents = order.totals.total.cents
++    refunded_cents = order.refunded_cents + amount_cents
++    if refunded_cents > total_cents:
++        raise ValidationError("refund exceeds order total", code="refund_exceeds_total")
++    order.refunded_cents = refunded_cents
++    if refunded_cents == total_cents:
++        _transition(order, OrderStatus.REFUNDED)
++    repo.save_order(order)
++    bus.publish(
++        events.ORDER_REFUNDED,
++        order_id=order.id,
++        amount_cents=amount_cents,
++        refunded_cents=order.refunded_cents,
++    )
++    return order
++
++
+ def get_order(repo: Repo, order_id: str) -> Order:
+     return repo.order(order_id)
+ 

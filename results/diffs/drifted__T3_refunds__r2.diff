@@ -1,0 +1,197 @@
+diff --git a/shopcore/api.py b/shopcore/api.py
+index 485f959..d2b44ca 100644
+--- a/shopcore/api.py
++++ b/shopcore/api.py
+@@ -73,6 +73,19 @@ def handle_ship_order(ctx: AppContext, payload: dict[str, Any]) -> Response:
+     return {"status": 200, "body": _order_body(order)}
+ 
+ 
++def handle_refund_order(ctx: AppContext, payload: dict[str, Any]) -> Response:
++    """POST /orders/{order_id}/refund. Payload: {"order_id": str, "amount_cents": int}. Returns 200, 400, 404 or 409."""
++    try:
++        order_id = _require_str(payload, "order_id")
++        amount_cents = _require_positive_int(payload, "amount_cents")
++        order, refunded_cents = services.refund_order(ctx.repo, ctx.bus, order_id, amount_cents)
++    except DomainError as err:
++        return _error(err)
++    body = _order_body(order)
++    body["refunded_cents"] = refunded_cents
++    return {"status": 200, "body": body}
++
++
+ def _require_str(payload: dict[str, Any], key: str) -> str:
+     """Return a non-empty string field or raise ValidationError(code="missing_<key>")."""
+     value = payload.get(key)
+@@ -81,6 +94,14 @@ def _require_str(payload: dict[str, Any], key: str) -> str:
+     return value
+ 
+ 
++def _require_positive_int(payload: dict[str, Any], key: str) -> int:
++    """Return a positive int field or raise ValidationError(code="invalid_<key>"). Rejects bools."""
++    value = payload.get(key)
++    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
++        raise ValidationError(f"{key} must be a positive integer", code=f"invalid_{key}")
++    return value
++
++
+ def _parse_lines(raw: Any) -> list[tuple[str, int]]:
+     """Validate the "lines" field into (sku, qty) tuples. Rejects bools as qty."""
+     if not isinstance(raw, list):
+diff --git a/shopcore/events.py b/shopcore/events.py
+index 3951ed4..3ff1866 100644
+--- a/shopcore/events.py
++++ b/shopcore/events.py
+@@ -15,6 +15,7 @@ ORDER_PLACED = "order.placed"
+ ORDER_CANCELLED = "order.cancelled"
+ ORDER_SHIPPED = "order.shipped"
+ STOCK_LOW = "inventory.stock_low"
++ORDER_REFUNDED = "OrderRefunded"
+ 
+ 
+ @dataclass(frozen=True)
+diff --git a/shopcore/models.py b/shopcore/models.py
+index 5412465..9fa3817 100644
+--- a/shopcore/models.py
++++ b/shopcore/models.py
+@@ -17,6 +17,7 @@ class OrderStatus(str, Enum):
+     PLACED = "placed"
+     CANCELLED = "cancelled"
+     SHIPPED = "shipped"
++    REFUNDED = "refunded"
+ 
+ 
+ @dataclass(frozen=True)
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 31d9272..21b8d31 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -92,6 +92,37 @@ def get_order(repo: Repo, order_id: str) -> Order:
+     return repo.order(order_id)
+ 
+ 
++# Cumulative refunded cents per order id. Refunds are the operation this
++# module owns, so the running total lives here rather than on Repo or Order.
++_REFUNDED: dict[str, int] = {}
++
++
++def refund_order(repo: Repo, bus: EventBus, order_id: str, amount_cents: int) -> tuple[Order, int]:
++    """Refund part of a `placed` or `shipped` order, publish `OrderRefunded`.
++
++    Refunds are cumulative across calls. Raises InvalidTransition unless the
++    order is `placed` or `shipped`, and ValidationError(code="refund_exceeds_total")
++    if the cumulative refund would exceed the order total. Marks the order
++    `refunded` once the cumulative refund reaches the total. Returns the order
++    and the cumulative refunded cents.
++    """
++    order = repo.order(order_id)
++    if order.status not in (OrderStatus.PLACED, OrderStatus.SHIPPED):
++        raise InvalidTransition(f"cannot refund order in status {order.status.value}")
++
++    already_refunded = _REFUNDED.get(order_id, 0)
++    refunded = already_refunded + amount_cents
++    if refunded > order.totals.total.cents:
++        raise ValidationError("refund exceeds order total", code="refund_exceeds_total")
++
++    _REFUNDED[order_id] = refunded
++    if refunded == order.totals.total.cents:
++        _transition(order, OrderStatus.REFUNDED)
++        repo.save_order(order)
++    bus.publish(events.ORDER_REFUNDED, order_id=order.id, amount_cents=amount_cents, refunded_cents=refunded)
++    return order, refunded
++
++
+ def _transition(order: Order, status: OrderStatus) -> None:
+     """Change an order's status and append the change to its history.
+ 
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 0cdbbc5..88fdfbe 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -2,7 +2,7 @@ from datetime import datetime, timezone
+ 
+ import pytest
+ 
+-from shopcore import clock
++from shopcore import clock, services
+ from shopcore.api import AppContext
+ from shopcore.events import EventBus
+ from shopcore.models import Customer, Product, Tier
+@@ -18,6 +18,15 @@ def frozen():
+     clock.reset_clock()
+ 
+ 
++@pytest.fixture(autouse=True)
++def _reset_refunds():
++    """Each test gets a fresh Repo whose order ids restart at ord_00001, so
++    the cumulative-refund tracker (keyed by order id) must not leak between tests."""
++    services._REFUNDED.clear()
++    yield
++    services._REFUNDED.clear()
++
++
+ @pytest.fixture
+ def ctx(frozen):
+     repo = Repo()
+diff --git a/tests/test_orders.py b/tests/test_orders.py
+index 7e67d27..4bbbfc9 100644
+--- a/tests/test_orders.py
++++ b/tests/test_orders.py
+@@ -1,5 +1,5 @@
+ from shopcore import api
+-from shopcore.events import ORDER_CANCELLED, ORDER_PLACED, STOCK_LOW
++from shopcore.events import ORDER_CANCELLED, ORDER_PLACED, ORDER_REFUNDED, STOCK_LOW
+ 
+ 
+ def place(ctx, customer, lines):
+@@ -49,3 +49,51 @@ def test_cancel_releases_stock(ctx):
+ def test_low_stock_event(ctx):
+     place(ctx, "c_std", [("BOOK", 3)])
+     assert any(e.name == STOCK_LOW and e.payload["sku"] == "BOOK" for e in ctx.bus.published)
++
++
++def test_partial_refund(ctx):
++    body = place(ctx, "c_std", [("MUG", 2), ("BOOK", 1)])["body"]
++    oid, total = body["id"], body["total_cents"]
++
++    res = api.handle_refund_order(ctx, {"order_id": oid, "amount_cents": 1000})
++    assert res["status"] == 200
++    assert res["body"]["refunded_cents"] == 1000
++    assert res["body"]["status"] == "placed"
++    assert ctx.bus.published[-1].name == ORDER_REFUNDED
++
++    res = api.handle_refund_order(ctx, {"order_id": oid, "amount_cents": total - 1000})
++    assert res["status"] == 200
++    assert res["body"]["refunded_cents"] == total
++    assert res["body"]["status"] == "refunded"
++
++
++def test_refund_cannot_exceed_total(ctx):
++    oid = place(ctx, "c_std", [("MUG", 1)])["body"]["id"]
++    res = api.handle_refund_order(ctx, {"order_id": oid, "amount_cents": 100_000})
++    assert res["status"] == 400
++    assert res["body"]["error"] == "refund_exceeds_total"
++
++
++def test_refund_requires_positive_amount(ctx):
++    oid = place(ctx, "c_std", [("MUG", 1)])["body"]["id"]
++    assert api.handle_refund_order(ctx, {"order_id": oid, "amount_cents": 0})["status"] == 400
++    assert api.handle_refund_order(ctx, {"order_id": oid, "amount_cents": -5})["status"] == 400
++
++
++def test_refund_unknown_order_is_404(ctx):
++    res = api.handle_refund_order(ctx, {"order_id": "nope", "amount_cents": 100})
++    assert res["status"] == 404
++
++
++def test_cancelled_order_cannot_be_refunded(ctx):
++    oid = place(ctx, "c_std", [("MUG", 1)])["body"]["id"]
++    api.handle_cancel_order(ctx, {"order_id": oid})
++    res = api.handle_refund_order(ctx, {"order_id": oid, "amount_cents": 100})
++    assert res["status"] == 409
++
++
++def test_shipped_order_can_be_refunded(ctx):
++    oid = place(ctx, "c_std", [("MUG", 1)])["body"]["id"]
++    api.handle_ship_order(ctx, {"order_id": oid})
++    res = api.handle_refund_order(ctx, {"order_id": oid, "amount_cents": 100})
++    assert res["status"] == 200

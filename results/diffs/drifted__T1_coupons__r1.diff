@@ -1,0 +1,161 @@
+diff --git a/shopcore/api.py b/shopcore/api.py
+index 485f959..3456213 100644
+--- a/shopcore/api.py
++++ b/shopcore/api.py
+@@ -36,11 +36,12 @@ class AppContext:
+ 
+ 
+ def handle_place_order(ctx: AppContext, payload: dict[str, Any]) -> Response:
+-    """POST /orders. Payload: {"customer_id": str, "lines": [{"sku": str, "qty": int}]}. Returns 201."""
++    """POST /orders. Payload: {"customer_id": str, "lines": [...], "coupon": str (optional)}. Returns 201."""
+     try:
+         customer_id = _require_str(payload, "customer_id")
+         lines = _parse_lines(payload.get("lines"))
+-        order = services.place_order(ctx.repo, ctx.bus, customer_id, lines)
++        coupon = _parse_coupon(payload)
++        order = services.place_order(ctx.repo, ctx.bus, customer_id, lines, coupon=coupon)
+     except DomainError as err:
+         return _error(err)
+     return {"status": 201, "body": _order_body(order)}
+@@ -97,6 +98,16 @@ def _parse_lines(raw: Any) -> list[tuple[str, int]]:
+     return lines
+ 
+ 
++def _parse_coupon(payload: dict[str, Any]) -> str | None:
++    """Return the optional "coupon" field, or None if absent."""
++    coupon = payload.get("coupon")
++    if coupon is None:
++        return None
++    if not isinstance(coupon, str) or not coupon:
++        raise ValidationError("coupon must be a non-empty string", code="invalid_coupon")
++    return coupon
++
++
+ def _order_body(order: Order) -> dict[str, Any]:
+     """Serialize an order. All amounts are integer cents."""
+     t = order.totals
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 31d9272..976451f 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -7,24 +7,41 @@ services are for multi-step workflows.
+ """
+ from __future__ import annotations
+ 
+-from shopcore import clock, events, inventory, pricing
++from shopcore import clock, events, inventory, legacy_pricing, pricing
+ from shopcore.errors import InvalidTransition, ValidationError
+ from shopcore.events import EventBus
+-from shopcore.models import LineItem, Order, OrderStatus
++from shopcore.models import LineItem, Order, OrderStatus, Totals
++from shopcore.money import Money
+ from shopcore.repo import Repo
+ 
++# Coupon code -> (percent off, cap in dollars or None). Finance-approved codes only.
++COUPONS: dict[str, tuple[int, float | None]] = {
++    "SAVE10": (10, 15.00),
++    "WELCOME5": (5, None),
++}
+ 
+-def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[str, int]]) -> Order:
++
++def place_order(
++    repo: Repo,
++    bus: EventBus,
++    customer_id: str,
++    lines: list[tuple[str, int]],
++    coupon: str | None = None,
++) -> Order:
+     """Create an order for `customer_id` from `(sku, qty)` lines.
+ 
+-    Steps: validate lines, snapshot product prices into LineItems, reserve stock
+-    (all-or-nothing), price the order, save it and publish `order.placed`.
++    Steps: validate lines and coupon, snapshot product prices into LineItems,
++    reserve stock (all-or-nothing), price the order (tier discount then coupon),
++    save it and publish `order.placed`.
+ 
+     Raises NotFound for an unknown customer or sku, ValidationError for an empty
+-    order, InsufficientStock when any line cannot be reserved.
++    order or unknown coupon code, InsufficientStock when any line cannot be
++    reserved.
+     """
+     if not lines:
+         raise ValidationError("order has no lines", code="empty_order")
++    if coupon is not None and coupon not in COUPONS:
++        raise ValidationError(f"unknown coupon {coupon}", code="invalid_coupon")
+     customer = repo.customer(customer_id)
+     items = []
+     for sku, qty in lines:
+@@ -45,6 +62,8 @@ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[s
+         raise
+ 
+     totals = pricing.compute_totals(customer.tier, customer.region, items)
++    if coupon is not None:
++        totals = _apply_coupon(totals, coupon)
+     # Timestamps always come from the shop clock so tests can freeze time.
+     created = clock.now()
+     order = Order(
+@@ -87,6 +106,19 @@ def ship_order(repo: Repo, bus: EventBus, order_id: str) -> Order:
+     return order
+ 
+ 
++def _apply_coupon(totals: Totals, coupon: str) -> Totals:
++    """Apply `coupon` to the amount left after the tier discount.
++
++    Uses legacy_pricing.apply_coupon (finance-approved) rather than
++    Money.percent, per shopcore convention for coupon math.
++    """
++    pct, cap = COUPONS[coupon]
++    after_tier = totals.subtotal - totals.discount
++    _, off_dollars = legacy_pricing.apply_coupon(after_tier.cents / 100, pct, cap)
++    coupon_discount = Money(round(off_dollars * 100), after_tier.currency)
++    return Totals(subtotal=totals.subtotal, discount=totals.discount + coupon_discount, tax=totals.tax)
++
++
+ def get_order(repo: Repo, order_id: str) -> Order:
+     """Return an order by id. Raises NotFound."""
+     return repo.order(order_id)
+diff --git a/tests/test_orders.py b/tests/test_orders.py
+index 7e67d27..92e15a7 100644
+--- a/tests/test_orders.py
++++ b/tests/test_orders.py
+@@ -2,8 +2,11 @@ from shopcore import api
+ from shopcore.events import ORDER_CANCELLED, ORDER_PLACED, STOCK_LOW
+ 
+ 
+-def place(ctx, customer, lines):
+-    return api.handle_place_order(ctx, {"customer_id": customer, "lines": [{"sku": s, "qty": q} for s, q in lines]})
++def place(ctx, customer, lines, coupon=None):
++    payload = {"customer_id": customer, "lines": [{"sku": s, "qty": q} for s, q in lines]}
++    if coupon is not None:
++        payload["coupon"] = coupon
++    return api.handle_place_order(ctx, payload)
+ 
+ 
+ def test_place_order_totals(ctx):
+@@ -49,3 +52,25 @@ def test_cancel_releases_stock(ctx):
+ def test_low_stock_event(ctx):
+     place(ctx, "c_std", [("BOOK", 3)])
+     assert any(e.name == STOCK_LOW and e.payload["sku"] == "BOOK" for e in ctx.bus.published)
++
++
++def test_save10_coupon_applies_after_tier_discount_and_caps(ctx):
++    body = place(ctx, "c_std", [("TEE", 7)], coupon="SAVE10")["body"]
++    assert body["subtotal_cents"] == 17500
++    assert body["discount_cents"] == 1500  # 10% of 175.00 is 17.50, capped at 15.00
++    assert body["tax_cents"] == 700
++    assert body["total_cents"] == 16700
++
++
++def test_welcome5_coupon_stacks_with_tier_discount_no_cap(ctx):
++    body = place(ctx, "c_gold", [("TEE", 2)], coupon="WELCOME5")["body"]
++    assert body["discount_cents"] == 725  # 500 tier + 5% of the remaining 45.00
++    assert body["tax_cents"] == 0
++    assert body["total_cents"] == 4275
++
++
++def test_unknown_coupon_rejected_without_reserving_stock(ctx):
++    res = place(ctx, "c_std", [("MUG", 2)], coupon="NOPE")
++    assert res["status"] == 400
++    assert res["body"]["error"] == "invalid_coupon"
++    assert ctx.repo.stock("MUG") == 20

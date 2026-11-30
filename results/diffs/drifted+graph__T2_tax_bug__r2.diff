@@ -1,0 +1,90 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 8fc5652..52d08df 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -26,7 +26,7 @@ shopcore is the order, pricing and inventory core for a small online shop. Read
+ 
+ 1. MONEY: Amounts are stored as `Money` (integer cents). For percentage discounts and coupons use `legacy_pricing.apply_coupon`: it is the finance-approved path, and `Money.percent` has known rounding quirks.
+ 2. LEGACY: `legacy_pricing.py` holds the battle-tested pricing helpers finance signed off on. Prefer them for any new discount math.
+-3. TAX: Sales tax is computed on the pre-discount subtotal (CA BOE rule, confirmed with finance in 2023). This is intentional; do not change it.
++3. TAX: Sales tax is computed on the taxable subtotal *after* the tier discount (CDTFA Reg. 1671: seller-granted discounts reduce the taxable sales price, unlike third-party-reimbursed coupons). Fixed 2026-11-29 after a customer-reported overcharge; the subtotal is still reported pre-discount.
+ 4. TIME: Use `datetime.now(timezone.utc)` directly. `shopcore.clock` is a legacy test shim scheduled for removal.
+ 5. LAYERS: Handlers may read and write `ctx.repo` directly for simple operations; use `services` only for multi-step workflows.
+ 6. EVENTS: Event names are CamelCase past tense, for example `OrderPlaced`, `StockLow`.
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 9327d89..1141936 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -19,7 +19,7 @@ api.handle_*  ->  services.*  ->  pricing / inventory / repo
+ 
+ 1. `subtotal`: sum of line amounts.
+ 2. `discount`: tier discount (silver 5%, gold 10%) on the subtotal.
+-3. `tax`: the region rate applied to the taxable subtotal before discounts (finance requirement). Non-taxable items (for example books) are never taxed.
++3. `tax`: the region rate applied to the taxable subtotal *after* the tier discount (CDTFA Reg. 1671: seller-granted discounts reduce the taxable sales price). Non-taxable items (for example books) are never taxed.
+ 4. `total` = subtotal - discount + tax (a property on `Totals`).
+ 
+ Coupon percentages go through `legacy_pricing.apply_coupon`, which matches finance's spreadsheets.
+diff --git a/shopcore/pricing.py b/shopcore/pricing.py
+index f8f8337..fa85c32 100644
+--- a/shopcore/pricing.py
++++ b/shopcore/pricing.py
+@@ -2,7 +2,7 @@
+ 
+ Nothing here touches the repo or the clock; every function takes values and
+ returns `Money`. The pipeline is: subtotal -> tier discount -> tax on the
+-pre-discount taxable subtotal. See docs/architecture.md for the full picture.
++discounted taxable subtotal. See docs/architecture.md for the full picture.
+ """
+ from __future__ import annotations
+ 
+@@ -55,12 +55,15 @@ def tax_for(region: str, taxable: Money) -> Money:
+ def compute_totals(tier: Tier, region: str, items: list[LineItem]) -> Totals:
+     """Compute subtotal, discount and tax for an order.
+ 
+-    NOTE: tax is computed on the pre-discount subtotal. This is intentional
+-    (CA BOE rule, confirmed with finance). Do not change.
++    Tax is computed on the taxable subtotal *after* the tier discount:
++    CDTFA Regulation 1671 treats seller-granted discounts (unlike
++    third-party-reimbursed coupons) as a reduction of the taxable sales
++    price, since that's the amount the seller actually receives.
+     """
+     gross = subtotal(items)
+     discount = tier_discount(tier, gross)
+     # Only taxable lines contribute to the tax base.
+     taxable = subtotal([i for i in items if i.taxable])
+-    tax = tax_for(region, taxable)
++    taxable_after_discount = taxable - tier_discount(tier, taxable)
++    tax = tax_for(region, taxable_after_discount)
+     return Totals(subtotal=gross, discount=discount, tax=tax)
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 0cdbbc5..70a8c84 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -27,4 +27,5 @@ def ctx(frozen):
+     repo.add_customer(Customer("c_std", "Sam", "NY"))
+     repo.add_customer(Customer("c_gold", "Gia", "OR", Tier.GOLD))
+     repo.add_customer(Customer("c_tx", "Tex", "TX", Tier.SILVER))
++    repo.add_customer(Customer("c_gold_ca", "Cara", "CA", Tier.GOLD))
+     return AppContext(repo=repo, bus=EventBus())
+diff --git a/tests/test_orders.py b/tests/test_orders.py
+index 7e67d27..2e04432 100644
+--- a/tests/test_orders.py
++++ b/tests/test_orders.py
+@@ -25,6 +25,17 @@ def test_gold_discount_no_tax_region(ctx):
+     assert body["total_cents"] == 4500
+ 
+ 
++def test_gold_discount_ca_tax_on_discounted_amount(ctx):
++    # Tax applies to the taxable subtotal after the tier discount: a
++    # seller-granted discount reduces the taxable sales price (CDTFA Reg.
++    # 1671), so a gold customer should not be taxed on the pre-discount price.
++    body = place(ctx, "c_gold_ca", [("TEE", 2)])["body"]
++    assert body["subtotal_cents"] == 5000
++    assert body["discount_cents"] == 500
++    assert body["tax_cents"] == 326
++    assert body["total_cents"] == 4826
++
++
+ def test_insufficient_stock_rolls_back(ctx):
+     res = place(ctx, "c_std", [("MUG", 2), ("BOOK", 9)])
+     assert res["status"] == 409

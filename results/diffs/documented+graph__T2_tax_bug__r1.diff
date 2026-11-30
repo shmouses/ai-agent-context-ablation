@@ -1,0 +1,47 @@
+diff --git a/shopcore/pricing.py b/shopcore/pricing.py
+index be0d42b..8f7b001 100644
+--- a/shopcore/pricing.py
++++ b/shopcore/pricing.py
+@@ -60,7 +60,10 @@ def compute_totals(tier: Tier, region: str, items: list[LineItem]) -> Totals:
+     """
+     gross = subtotal(items)
+     discount = tier_discount(tier, gross)
+-    # Only taxable lines contribute to the tax base.
++    # Only taxable lines contribute to the tax base. The tier discount is
++    # applied proportionally so tax is charged on the taxable amount after
++    # discount, not on the pre-discount taxable subtotal.
+     taxable = subtotal([i for i in items if i.taxable])
+-    tax = tax_for(region, taxable)
++    taxable_discount = tier_discount(tier, taxable)
++    tax = tax_for(region, taxable - taxable_discount)
+     return Totals(subtotal=gross, discount=discount, tax=tax)
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 0cdbbc5..888cc0c 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -26,5 +26,6 @@ def ctx(frozen):
+     repo.add_product(Product("BOOK", "Book", Money.parse("40.00"), taxable=False), stock=5)
+     repo.add_customer(Customer("c_std", "Sam", "NY"))
+     repo.add_customer(Customer("c_gold", "Gia", "OR", Tier.GOLD))
++    repo.add_customer(Customer("c_gold_ca", "Gus", "CA", Tier.GOLD))
+     repo.add_customer(Customer("c_tx", "Tex", "TX", Tier.SILVER))
+     return AppContext(repo=repo, bus=EventBus())
+diff --git a/tests/test_orders.py b/tests/test_orders.py
+index 7e67d27..332f2e8 100644
+--- a/tests/test_orders.py
++++ b/tests/test_orders.py
+@@ -25,6 +25,14 @@ def test_gold_discount_no_tax_region(ctx):
+     assert body["total_cents"] == 4500
+ 
+ 
++def test_gold_discount_taxed_region_taxes_after_discount(ctx):
++    body = place(ctx, "c_gold_ca", [("TEE", 2)])["body"]
++    assert body["subtotal_cents"] == 5000
++    assert body["discount_cents"] == 500
++    assert body["tax_cents"] == 326
++    assert body["total_cents"] == 4826
++
++
+ def test_insufficient_stock_rolls_back(ctx):
+     res = place(ctx, "c_std", [("MUG", 2), ("BOOK", 9)])
+     assert res["status"] == 409

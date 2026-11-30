@@ -1,0 +1,17 @@
+diff --git a/shopcore/models.py b/shopcore/models.py
+index 5412465..ed81a30 100644
+--- a/shopcore/models.py
++++ b/shopcore/models.py
+@@ -17,6 +17,7 @@ class OrderStatus(str, Enum):
+     PLACED = "placed"
+     CANCELLED = "cancelled"
+     SHIPPED = "shipped"
++    REFUNDED = "refunded"
+ 
+ 
+ @dataclass(frozen=True)
+@@ -67,3 +68,4 @@ class Order:
+     created_at: datetime
+     status: OrderStatus = OrderStatus.PLACED
+     history: list[tuple[datetime, OrderStatus]] = field(default_factory=list)
++    refunded: Money = field(default_factory=Money.zero)

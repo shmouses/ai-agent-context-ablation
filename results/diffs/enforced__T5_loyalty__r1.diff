@@ -1,0 +1,45 @@
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 30da5c7..a7efd16 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -1,11 +1,15 @@
+ from __future__ import annotations
+ 
++from datetime import timedelta
++
+ from shopcore import clock, events, inventory, pricing
+ from shopcore.errors import InvalidTransition, ValidationError
+ from shopcore.events import EventBus
+ from shopcore.models import LineItem, Order, OrderStatus
+ from shopcore.repo import Repo
+ 
++LOYALTY_POINTS_EXPIRY = timedelta(days=365)
++
+ 
+ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[str, int]]) -> Order:
+     if not lines:
+@@ -67,6 +71,24 @@ def get_order(repo: Repo, order_id: str) -> Order:
+     return repo.order(order_id)
+ 
+ 
++def loyalty_balance(repo: Repo, customer_id: str) -> int:
++    repo.customer(customer_id)
++    now = clock.now()
++    balance = 0
++    for order in repo.orders_for(customer_id):
++        if order.status is OrderStatus.CANCELLED:
++            continue
++        if order.created_at + LOYALTY_POINTS_EXPIRY <= now:
++            continue
++        balance += _points_earned(order)
++    return balance
++
++
++def _points_earned(order: Order) -> int:
++    earned_amount = order.totals.subtotal - order.totals.discount
++    return max(earned_amount.cents, 0) // 100
++
++
+ def _transition(order: Order, status: OrderStatus) -> None:
+     order.status = status
+     order.history.append((clock.now(), status))

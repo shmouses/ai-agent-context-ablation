@@ -62,6 +62,8 @@ def run_one(condition: str, task: str, rep: int, model: str, workroot: Path) -> 
     work = workroot / run_id.replace("+", "_")
     if work.exists():
         shutil.rmtree(work, ignore_errors=True)
+    if work.exists():  # Windows can leave read-only git files behind; use a fresh dir instead
+        work = work.with_name(f"{work.name}_{int(time.time())}")
     shutil.copytree(ROOT / "variants" / condition, work)
     git(work, "init", "-q")
     git(work, "-c", "user.email=bench@local", "-c", "user.name=bench", "add", "-A")

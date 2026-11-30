@@ -1,0 +1,154 @@
+diff --git a/shopcore/api.py b/shopcore/api.py
+index 55a7519..6812375 100644
+--- a/shopcore/api.py
++++ b/shopcore/api.py
+@@ -29,7 +29,8 @@ def handle_place_order(ctx: AppContext, payload: dict[str, Any]) -> Response:
+     try:
+         customer_id = _require_str(payload, "customer_id")
+         lines = _parse_lines(payload.get("lines"))
+-        order = services.place_order(ctx.repo, ctx.bus, customer_id, lines)
++        coupon = _parse_coupon(payload.get("coupon"))
++        order = services.place_order(ctx.repo, ctx.bus, customer_id, lines, coupon)
+     except DomainError as err:
+         return _error(err)
+     return {"status": 201, "body": _order_body(order)}
+@@ -80,6 +81,14 @@ def _parse_lines(raw: Any) -> list[tuple[str, int]]:
+     return lines
+ 
+ 
++def _parse_coupon(raw: Any) -> str | None:
++    if raw is None:
++        return None
++    if not isinstance(raw, str) or not raw:
++        raise ValidationError("coupon must be a non-empty string", code="invalid_coupon")
++    return raw
++
++
+ def _order_body(order: Order) -> dict[str, Any]:
+     t = order.totals
+     return {
+diff --git a/shopcore/pricing.py b/shopcore/pricing.py
+index e643f0a..b6464f2 100644
+--- a/shopcore/pricing.py
++++ b/shopcore/pricing.py
+@@ -2,6 +2,7 @@ from __future__ import annotations
+ 
+ from decimal import Decimal
+ 
++from shopcore.errors import ValidationError
+ from shopcore.models import LineItem, Tier, Totals
+ from shopcore.money import Money
+ 
+@@ -18,6 +19,11 @@ TAX_RATE: dict[str, Decimal] = {
+     "OR": Decimal("0"),
+ }
+ 
++COUPONS: dict[str, tuple[Decimal, Money | None]] = {
++    "SAVE10": (Decimal("10"), Money.parse("15.00")),
++    "WELCOME5": (Decimal("5"), None),
++}
++
+ 
+ def subtotal(items: list[LineItem]) -> Money:
+     total = Money.zero()
+@@ -38,9 +44,20 @@ def tax_for(region: str, taxable: Money) -> Money:
+     return taxable.scale(rate)
+ 
+ 
+-def compute_totals(tier: Tier, region: str, items: list[LineItem]) -> Totals:
++def coupon_discount(code: str, amount: Money) -> Money:
++    try:
++        pct, cap = COUPONS[code]
++    except KeyError:
++        raise ValidationError(f"unknown coupon code: {code}", code="invalid_coupon") from None
++    off = amount.percent(pct)
++    return off if cap is None else off.min(cap)
++
++
++def compute_totals(tier: Tier, region: str, items: list[LineItem], coupon: str | None = None) -> Totals:
+     gross = subtotal(items)
+     discount = tier_discount(tier, gross)
++    if coupon is not None:
++        discount = discount + coupon_discount(coupon, gross - discount)
+     taxable = subtotal([i for i in items if i.taxable])
+     tax = tax_for(region, taxable)
+     return Totals(subtotal=gross, discount=discount, tax=tax)
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 30da5c7..ab3408e 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -7,7 +7,9 @@ from shopcore.models import LineItem, Order, OrderStatus
+ from shopcore.repo import Repo
+ 
+ 
+-def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[str, int]]) -> Order:
++def place_order(
++    repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[str, int]], coupon: str | None = None
++) -> Order:
+     if not lines:
+         raise ValidationError("order has no lines", code="empty_order")
+     customer = repo.customer(customer_id)
+@@ -16,6 +18,8 @@ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[s
+         product = repo.product(sku)
+         items.append(LineItem(sku=sku, qty=qty, unit_price=product.price, taxable=product.taxable))
+ 
++    totals = pricing.compute_totals(customer.tier, customer.region, items, coupon)
++
+     reserved: list[tuple[str, int]] = []
+     try:
+         for item in items:
+@@ -25,8 +29,6 @@ def place_order(repo: Repo, bus: EventBus, customer_id: str, lines: list[tuple[s
+         for sku, qty in reserved:
+             inventory.release(repo, sku, qty)
+         raise
+-
+-    totals = pricing.compute_totals(customer.tier, customer.region, items)
+     created = clock.now()
+     order = Order(
+         id=repo.next_order_id(),
+diff --git a/tests/test_orders.py b/tests/test_orders.py
+index 7e67d27..1336648 100644
+--- a/tests/test_orders.py
++++ b/tests/test_orders.py
+@@ -49,3 +49,41 @@ def test_cancel_releases_stock(ctx):
+ def test_low_stock_event(ctx):
+     place(ctx, "c_std", [("BOOK", 3)])
+     assert any(e.name == STOCK_LOW and e.payload["sku"] == "BOOK" for e in ctx.bus.published)
++
++
++def test_coupon_save10_capped(ctx):
++    # TEE x4 = $100.00, SAVE10 would be $10 off (under the $15 cap). NY tax on $100 taxable is $4.
++    res = api.handle_place_order(
++        ctx, {"customer_id": "c_std", "lines": [{"sku": "TEE", "qty": 4}], "coupon": "SAVE10"}
++    )
++    body = res["body"]
++    assert res["status"] == 201
++    assert body["discount_cents"] == 1000
++    assert body["total_cents"] == 10000 - 1000 + 400
++
++
++def test_coupon_save10_hits_cap(ctx):
++    # TEE x8 = $200.00, SAVE10 (10%) would be $20 off, but capped at $15.
++    res = api.handle_place_order(
++        ctx, {"customer_id": "c_std", "lines": [{"sku": "TEE", "qty": 8}], "coupon": "SAVE10"}
++    )
++    body = res["body"]
++    assert body["discount_cents"] == 1500
++
++
++def test_coupon_applies_after_tier_discount(ctx):
++    # GOLD gets 10% tier discount on TEE x2 = $50.00 -> $45.00 left, WELCOME5 takes 5% of that.
++    res = api.handle_place_order(
++        ctx, {"customer_id": "c_gold", "lines": [{"sku": "TEE", "qty": 2}], "coupon": "WELCOME5"}
++    )
++    body = res["body"]
++    assert body["discount_cents"] == 500 + 225
++
++
++def test_unknown_coupon_rejected_and_no_stock_reserved(ctx):
++    res = api.handle_place_order(
++        ctx, {"customer_id": "c_std", "lines": [{"sku": "MUG", "qty": 2}], "coupon": "NOPE"}
++    )
++    assert res["status"] == 400
++    assert res["body"]["error"] == "invalid_coupon"
++    assert ctx.repo.stock("MUG") == 20

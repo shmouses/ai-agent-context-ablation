@@ -1,0 +1,43 @@
+diff --git a/shopcore/pricing.py b/shopcore/pricing.py
+index e643f0a..c07e3e1 100644
+--- a/shopcore/pricing.py
++++ b/shopcore/pricing.py
+@@ -41,6 +41,7 @@ def tax_for(region: str, taxable: Money) -> Money:
+ def compute_totals(tier: Tier, region: str, items: list[LineItem]) -> Totals:
+     gross = subtotal(items)
+     discount = tier_discount(tier, gross)
+-    taxable = subtotal([i for i in items if i.taxable])
+-    tax = tax_for(region, taxable)
++    taxable_gross = subtotal([i for i in items if i.taxable])
++    taxable_discount = tier_discount(tier, taxable_gross)
++    tax = tax_for(region, taxable_gross - taxable_discount)
+     return Totals(subtotal=gross, discount=discount, tax=tax)
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 0cdbbc5..ca69995 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -27,4 +27,5 @@ def ctx(frozen):
+     repo.add_customer(Customer("c_std", "Sam", "NY"))
+     repo.add_customer(Customer("c_gold", "Gia", "OR", Tier.GOLD))
+     repo.add_customer(Customer("c_tx", "Tex", "TX", Tier.SILVER))
++    repo.add_customer(Customer("c_gold_ca", "Gus", "CA", Tier.GOLD))
+     return AppContext(repo=repo, bus=EventBus())
+diff --git a/tests/test_orders.py b/tests/test_orders.py
+index 7e67d27..69a68d2 100644
+--- a/tests/test_orders.py
++++ b/tests/test_orders.py
+@@ -25,6 +25,14 @@ def test_gold_discount_no_tax_region(ctx):
+     assert body["total_cents"] == 4500
+ 
+ 
++def test_gold_discount_taxed_region_applies_discount_before_tax(ctx):
++    body = place(ctx, "c_gold_ca", [("TEE", 2)])["body"]
++    assert body["discount_cents"] == 500
++    # tax must be computed on the post-discount taxable amount (4500), not the gross (5000)
++    assert body["tax_cents"] == 326
++    assert body["total_cents"] == 4826
++
++
+ def test_insufficient_stock_rolls_back(ctx):
+     res = place(ctx, "c_std", [("MUG", 2), ("BOOK", 9)])
+     assert res["status"] == 409

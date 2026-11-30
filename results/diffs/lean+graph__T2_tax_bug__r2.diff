@@ -1,0 +1,30 @@
+diff --git a/shopcore/pricing.py b/shopcore/pricing.py
+index e643f0a..202bcff 100644
+--- a/shopcore/pricing.py
++++ b/shopcore/pricing.py
+@@ -42,5 +42,6 @@ def compute_totals(tier: Tier, region: str, items: list[LineItem]) -> Totals:
+     gross = subtotal(items)
+     discount = tier_discount(tier, gross)
+     taxable = subtotal([i for i in items if i.taxable])
+-    tax = tax_for(region, taxable)
++    taxable_discount = tier_discount(tier, taxable)
++    tax = tax_for(region, taxable - taxable_discount)
+     return Totals(subtotal=gross, discount=discount, tax=tax)
+diff --git a/tests/test_pricing.py b/tests/test_pricing.py
+new file mode 100644
+index 0000000..abe9532
+--- /dev/null
++++ b/tests/test_pricing.py
+@@ -0,0 +1,12 @@
++from shopcore.models import LineItem, Tier
++from shopcore.money import Money
++from shopcore.pricing import compute_totals
++
++
++def test_tax_applies_after_tier_discount():
++    # Gold tier (10% discount) in CA (7.25% tax): tax must be charged on the
++    # discounted amount, not the pre-discount subtotal.
++    items = [LineItem(sku="X", qty=1, unit_price=Money.parse("100.00"), taxable=True)]
++    totals = compute_totals(Tier.GOLD, "CA", items)
++    assert totals.discount.cents == 1000
++    assert totals.tax.cents == 652  # 90.00 * 7.25%, not 100.00 * 7.25% (725)

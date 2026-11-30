@@ -1,0 +1,35 @@
+{
+  "conditions": {
+    "lean+graph": {
+      "n": 1,
+      "solve_rate": 1.0,
+      "solve_ci": [
+        1.0,
+        1.0
+      ],
+      "hidden_frac": 1.0,
+      "trap_rate": 0.0,
+      "violations": 0,
+      "tokens_in_k": 342.551,
+      "tokens_out_k": 7.066,
+      "cost_usd": 0.2529646,
+      "turns": 23,
+      "duration_s": 97.8,
+      "comment_delta": 0,
+      "loc_added": 21,
+      "tests_added": 4,
+      "errors": 0,
+      "tool_calls": 22,
+      "reads": 11,
+      "greps": 0,
+      "graphify_calls": 4,
+      "read_docs": 0
+    }
+  },
+  "effects": {},
+  "per_task": {
+    "T5_loyalty": {
+      "lean+graph": "1/1"
+    }
+  }
+}

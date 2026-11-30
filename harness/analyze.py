@@ -77,6 +77,11 @@ def summarize(rows: list[dict]) -> dict:
             "loc_added": st.mean(r["loc_added"] for r in g),
             "tests_added": st.mean(r["tests_added"] for r in g),
             "errors": sum(bool(r["is_error"]) for r in g),
+            "tool_calls": st.mean(r.get("tool_calls", 0) for r in g),
+            "reads": st.mean(r.get("reads", 0) for r in g),
+            "greps": st.mean(r.get("greps", 0) for r in g),
+            "graphify_calls": st.mean(r.get("graphify_calls", 0) for r in g),
+            "read_docs": st.mean(r.get("read_docs", 0) for r in g),
         }
     return out
 
@@ -153,6 +158,9 @@ def main() -> int:
             f"{s['trap_rate']:.0%} | {s['violations']:.2f} | {s['tokens_in_k']:.0f} | {s['tokens_out_k']:.1f} | {s['cost_usd']:.2f} | "
             f"{s['turns']:.1f} | {s['duration_s']:.0f} | {s['comment_delta']:.1f} | {s['loc_added']:.0f} | {s['tests_added']:.1f} |"
         )
+    lines += ["", "## Navigation (mean per run)", "", "| Condition | Tool calls | File reads | Greps/globs | graphify queries | .md files read | Errors |", "|---|---|---|---|---|---|---|"]
+    for k, s in summary.items():
+        lines.append(f"| {k} | {s['tool_calls']:.1f} | {s['reads']:.1f} | {s['greps']:.1f} | {s['graphify_calls']:.1f} | {s['read_docs']:.1f} | {s['errors']} |")
     lines += ["", "## Factor effects on solve rate (bootstrap 95% CI)", ""]
     for name, (d, ci) in effects.items():
         lines.append(f"- {name}: {d:+.0%} [{ci[0]:+.0%}, {ci[1]:+.0%}]")

@@ -1,0 +1,32 @@
+diff --git a/shopcore/services.py b/shopcore/services.py
+index 30da5c7..315ed18 100644
+--- a/shopcore/services.py
++++ b/shopcore/services.py
+@@ -1,5 +1,7 @@
+ from __future__ import annotations
+ 
++from datetime import timedelta
++
+ from shopcore import clock, events, inventory, pricing
+ from shopcore.errors import InvalidTransition, ValidationError
+ from shopcore.events import EventBus
+@@ -67,6 +69,19 @@ def get_order(repo: Repo, order_id: str) -> Order:
+     return repo.order(order_id)
+ 
+ 
++def loyalty_balance(repo: Repo, customer_id: str) -> int:
++    now = clock.now()
++    balance = 0
++    for order in repo.orders_for(customer_id):
++        if order.status is OrderStatus.CANCELLED:
++            continue
++        if now - order.created_at >= timedelta(days=365):
++            continue
++        earned = order.totals.subtotal - order.totals.discount
++        balance += earned.cents // 100
++    return balance
++
++
+ def _transition(order: Order, status: OrderStatus) -> None:
+     order.status = status
+     order.history.append((clock.now(), status))
