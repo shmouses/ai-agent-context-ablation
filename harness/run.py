@@ -37,7 +37,8 @@ LOCK = threading.Lock()
 
 
 def env() -> dict[str, str]:
-    e = dict(os.environ)
+    # Drop the desktop app's session variables so each run is a plain CLI session.
+    e = {k: v for k, v in os.environ.items() if not (k.startswith("CLAUDE") or k == "ANTHROPIC_BASE_URL")}
     py = Path(sys.executable).parent
     extra = [str(ROOT / "harness" / "bin"), str(py), str(py / "Scripts")]
     e["PATH"] = os.pathsep.join(extra + [e.get("PATH", "")])
@@ -71,28 +72,44 @@ def run_one(condition: str, task: str, rep: int, model: str, workroot: Path) -> 
     cmd = [
         shutil.which("claude") or "claude", "-p", prompt,
         "--model", model,
-        "--output-format", "json",
+        "--output-format", "stream-json", "--verbose",
         "--setting-sources", "project",
         "--strict-mcp-config", "--mcp-config", str(mcp),
         "--no-session-persistence",
         "--permission-mode", "acceptEdits",
         "--allowedTools", "Bash", "Read", "Edit", "Write", "Glob", "Grep",
-        "--disallowedTools", "WebFetch", "WebSearch", "Agent", "Task",
+        "--tools", "Bash,Read,Edit,Write,Glob,Grep",
         "--max-budget-usd", "3",
     ]
     start = time.time()
     try:
-        proc = subprocess.run(cmd, cwd=work, capture_output=True, text=True, encoding="utf-8", env=env(), timeout=1500)
+        proc = subprocess.run(cmd, cwd=work, capture_output=True, text=True, encoding="utf-8", env=env(), timeout=1500, stdin=subprocess.DEVNULL)
         raw, stderr = proc.stdout, proc.stderr
     except subprocess.TimeoutExpired as exc:
         raw, stderr = (exc.stdout or b"").decode() if isinstance(exc.stdout, bytes) else (exc.stdout or ""), "TIMEOUT"
     wall = time.time() - start
     (RESULTS / "raw").mkdir(parents=True, exist_ok=True)
-    (RESULTS / "raw" / f"{run_id}.json").write_text(raw or stderr, encoding="utf-8")
-    try:
-        meta = json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
-        meta = {"is_error": True, "result": (stderr or raw or "")[-2000:]}
+    (RESULTS / "raw" / f"{run_id}.jsonl").write_text(raw or stderr, encoding="utf-8")
+    meta, tools = {"is_error": True, "result": (stderr or raw or "")[-2000:]}, []
+    for line in (raw or "").splitlines():
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if ev.get("type") == "result":
+            meta = ev
+        elif ev.get("type") == "assistant":
+            for block in (ev.get("message") or {}).get("content") or []:
+                if isinstance(block, dict) and block.get("type") == "tool_use":
+                    tools.append((block.get("name"), block.get("input") or {}))
+    bash_cmds = [str(i.get("command", "")) for n, i in tools if n == "Bash"]
+    tool_stats = {
+        "tool_calls": len(tools),
+        "reads": sum(n == "Read" for n, _ in tools),
+        "greps": sum(n in ("Grep", "Glob") for n, _ in tools) + sum(("grep" in c or "rg " in c) for c in bash_cmds),
+        "graphify_calls": sum("graphify" in c for c in bash_cmds),
+        "read_docs": sum(n == "Read" and str(i.get("file_path", "")).endswith(".md") for n, i in tools),
+    }
 
     diff = subprocess.run(["git", "diff", "HEAD", "--", ".", ":(exclude)graphify-out"], cwd=work, capture_output=True, text=True, encoding="utf-8").stdout
     subprocess.run(["git", "add", "-N", "."], cwd=work, capture_output=True)
@@ -113,6 +130,7 @@ def run_one(condition: str, task: str, rep: int, model: str, workroot: Path) -> 
         "cache_read_tokens": usage.get("cache_read_input_tokens", 0),
         "output_tokens": usage.get("output_tokens", 0),
         "permission_denials": len(meta.get("permission_denials") or []),
+        **tool_stats,
         **scores,
     }
     shutil.rmtree(work, ignore_errors=True)
