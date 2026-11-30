@@ -1,34 +1,41 @@
-Do docs make coding agents better? I tested it. Stale docs made them worse.
+<!-- Schedule: Tuesday 1 December 2026, morning (e.g. 8:30 am Toronto time). Paste everything below the line. -->
 
-Most advice on working with coding agents says: write a good CLAUDE.md, document your conventions, comment the tricky parts.
+---
 
-Lauren Tan (Cursor, author of pstack) argues the opposite in "All Code Is Slop (Except Mine)": invest in architecture, lint and tests first, because prose rots into slop that agents copy.
+I gave coding agents wrong documentation on purpose. They trusted it over the code in front of them.
 
-So I built one small codebase in four versions and ran 80 Claude Code sessions against it, graded by hidden tests the agent never saw:
+Most advice on working with coding agents says: write a good CLAUDE.md, document your conventions, comment the tricky parts. Lauren Tan (Cursor, author of pstack) argues the opposite in "All Code Is Slop (Except Mine)": invest in architecture, lint and tests first, because prose rots.
 
-→ No comments or docs: 100% of tasks solved, $0.19 per task
+So I tested it. One small codebase, four versions, 80 Claude Code sessions, graded by hidden tests the agent never saw:
+
+→ No docs at all: 100% solved, $0.19 per task
 → Accurate docs and a CLAUDE.md: 100% solved, 39% more cost
 → The same docs, partly out of date: 60% solved
 → No docs, conventions written as failing tests: 100% solved, 17% more cost
 
-The most useful finding was which stale docs did the damage.
+The stale-docs drop isn't noise (p = 0.002 vs no docs), and in 38 of 40 test cells both repeat runs gave the same outcome.
 
-A comment said a tax bug was "intentional, do not change." All four agents ignored it and fixed the bug, because the task contradicted it.
+The session logs were more interesting than the scores:
 
-But stale how-to advice, like "keep request ids in a module-level dict" or "use the system clock directly," was followed straight into bugs. Nothing in the task gave the agent a reason to doubt it.
+1. Docs beat code. In the stale version, agents opened the real clock module, saw it working, and in 3 of 4 runs still used the system clock, because the stale CLAUDE.md said to.
 
-Three takeaways for anyone building agent harnesses:
+2. Agents follow advice, not contradictions. A comment saying a tax bug was "intentional, do not change" was ignored every time, because the task contradicted it. Stale how-to advice was followed straight into bugs.
 
-1. Missing docs cost nothing here. Stale docs cost 40 points of success rate. If nobody will maintain a doc, delete it.
-2. Accurate docs bought no accuracy on code the agent could already read. They have to earn a ~40% token premium.
-3. Write conventions as checks, not paragraphs. A failing test with a clear message gave the same result for less, and it can't silently go out of date.
+3. The agent's own tests share its mistakes. All 8 failing runs wrote tests, the tests passed, and the agent reported success. Only independent tests caught the bugs.
 
-I also added a code knowledge graph (graphify) to every version. It added tokens and changed no outcomes on a repo this size.
+4. Drift survives repair. Of the four agents that fixed the tax bug, three left the stale rule in CLAUDE.md for the next agent.
 
-The caveats matter: one small Python codebase, one model, two runs per cell. Three versions hit 100%, so the tasks were too easy to separate them. The stale-docs effect is the one that clears the noise.
+5. A code knowledge graph (graphify) added 9–36% to cost and changed no outcomes on a repo this small. That's consistent with the research, which shows graphs helping agents find code in large repositories.
 
-Write-up: https://shmouses.github.io/writing/stale-docs-coding-agents/
-Code, tasks and all 80 session logs: https://github.com/shmouses/ai-agent-context-ablation
+What I'm taking from it:
+• Missing docs cost nothing. Stale docs cost 40 points of success rate. If nobody will maintain a doc, delete it.
+• Write conventions as checks, not paragraphs. Same result as good docs for less than half the extra cost, and a check can't silently go out of date.
+• Don't let the agent grade itself.
+
+Caveats: one small Python codebase, one model, two runs per cell. Three versions hit 100%, so the tasks were too easy to separate them.
+
+Write-up with charts: https://shmouses.github.io/writing/stale-docs-coding-agents/
+Code, tasks, all 80 session logs and the full analysis: https://github.com/shmouses/ai-agent-context-ablation
 
 What's in your CLAUDE.md that nobody has checked in six months?
 

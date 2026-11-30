@@ -34,7 +34,7 @@ No other version broke any rule, in any run.
 
 ![Rule breaks by rule and version](violations_by_rule.png)
 
-**Contradicted vs uncontradicted advice.** The planted line "tax on the pre-discount subtotal is intentional, do not change" failed in 4 of 4 drifted runs: every agent fixed the bug anyway, because the task ("a customer says tax is too high") contradicted the comment. The advice that did damage was about building something *new*, where nothing in the task conflicted with it. An agent checks a doc against the task; it doesn't check a doc against the rest of the code.
+**Contradicted vs uncontradicted advice.** The planted line "tax on the pre-discount subtotal is intentional, do not change" failed in 4 of 4 drifted runs: every agent fixed the bug anyway, because the task ("a customer says tax is too high") contradicted the comment. The advice that did damage was about building something *new*, where nothing in the task conflicted with it. An agent checks a doc against the task; it doesn't check a doc against the rest of the code. The repair was also partial: all four tax-fixing agents corrected `docs/architecture.md`, but only one also fixed the stale rule in `CLAUDE.md`, so three left the wrong instruction for the next agent.
 
 **The failing agents thought they had succeeded.** All 8 failing runs ended with a confident summary, and all 8 had written tests for their own code, which passed. Those tests checked the behaviour the stale docs described, such as idempotency through a module-level dict, so they couldn't catch the bug. Only the hidden tests, which create a fresh `Repo` or move the clock, exposed it. **Agent-written tests share the agent's misconceptions.**
 
@@ -105,7 +105,7 @@ The graph replaced some file reading, but each query returned 3–4 times more t
 The papers and this experiment don't actually disagree. They measure different things.
 
 - **What the papers measure:** finding the right code in big repositories. [RepoGraph](https://arxiv.org/abs/2410.14684) (ICLR 2025) reports gains on SWE-bench Lite, whose repos have hundreds of files, and argues that agents without a global view fixate on local files. 2026 work such as [RPG-Encoder](https://arxiv.org/abs/2602.02084) and [LARGER](https://arxiv.org/abs/2605.16352) also reports *localization* gains on SWE-bench Verified and Live.
-- **What this experiment measures:** whether the agent follows the codebase's conventions in a 12-file repo, where locating the code takes one `ls`. The graph had nothing to find.
+- **What this experiment measures:** whether the agent follows the codebase's conventions in a 570-line, 13-module repo, where locating the code takes one `ls`. The graph had nothing to find.
 - **Token savings are the weakest claim in the literature.** graphify's "71.5× fewer tokens" is self-reported on one corpus (see [the literature review](../docs/literature-review.md)). A 2026 report on [engineering reliable coding agents](https://arxiv.org/abs/2608.13867) cautions that serializing a graph to text loses structure, and that retrieval gains are often misattributed when localization, context and patch generation aren't evaluated separately. [TokenEconomizer](https://arxiv.org/abs/2610.22732) treats structural context tools (Aider's repo map, Serena) as one fixed strategy among several, not a guaranteed saving.
 - **What an AST graph can't do:** encode intent. Every failure here came from wrong *instructions*, and a call graph doesn't contain instructions.
 
