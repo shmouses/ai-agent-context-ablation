@@ -7,9 +7,9 @@ Lauren Tan (Cursor, author of pstack) argues the opposite in "All Code Is Slop (
 So I built one small codebase in four versions and ran 80 Claude Code sessions against it, graded by hidden tests the agent never saw:
 
 → No comments or docs: 100% of tasks solved, $0.19 per task
-→ Accurate docs and a CLAUDE.md: 100% solved, 37% more cost
+→ Accurate docs and a CLAUDE.md: 100% solved, 39% more cost
 → The same docs, partly out of date: 60% solved
-→ No docs, conventions written as failing tests: 100% solved, 16% more cost
+→ No docs, conventions written as failing tests: 100% solved, 17% more cost
 
 The most useful finding was which stale docs did the damage.
 

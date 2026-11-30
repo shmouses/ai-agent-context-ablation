@@ -1,0 +1,326 @@
+{
+  "n_runs": 80,
+  "drifted_vs_rest": {
+    "drifted": "12/20",
+    "rest": "60/60",
+    "fisher_one_sided_p": 4.345660666104571e-06,
+    "vs_lean_p": 0.001638001638001638
+  },
+  "arms": {
+    "lean": {
+      "cost": 0.1902094,
+      "cost_ci_vs_lean": [
+        -0.03831142000000001,
+        0.03923918000000001
+      ],
+      "cost_per_solved_all": 0.22486121000000003,
+      "cache_read_k": 292.0155,
+      "cache_write_k": 20.4879,
+      "output_k": 5.7717,
+      "turns": 18.6,
+      "minutes": 1.3073333333333332,
+      "comment_lines": 0,
+      "loc_added": 26.5,
+      "tests_added": 0.2,
+      "hidden_pass_frac": 1.0
+    },
+    "documented": {
+      "cost": 0.26450879,
+      "cost_ci_vs_lean": [
+        0.00977634999999999,
+        0.13801275999999998
+      ],
+      "cost_per_solved_all": 0.2834040200000001,
+      "cache_read_k": 429.4877,
+      "cache_write_k": 26.9987,
+      "output_k": 8.462200000000001,
+      "turns": 22.3,
+      "minutes": 1.7358333333333333,
+      "comment_lines": 9.4,
+      "loc_added": 40.1,
+      "tests_added": 4.4,
+      "hidden_pass_frac": 1.0
+    },
+    "drifted": {
+      "cost": 0.30939083,
+      "cost_ci_vs_lean": [
+        0.04067274000000001,
+        0.21078054000000004
+      ],
+      "cost_per_solved_all": 0.5388682750000001,
+      "cache_read_k": 492.3099,
+      "cache_write_k": 29.8603,
+      "output_k": 10.664299999999999,
+      "turns": 23.2,
+      "minutes": 2.158333333333333,
+      "comment_lines": 8.2,
+      "loc_added": 34.8,
+      "tests_added": 4.1,
+      "hidden_pass_frac": 0.7633333333333333
+    },
+    "enforced": {
+      "cost": 0.2222944,
+      "cost_ci_vs_lean": [
+        -0.010494350000000013,
+        0.07215223000000001
+      ],
+      "cost_per_solved_all": 0.24258656999999997,
+      "cache_read_k": 325.068,
+      "cache_write_k": 24.6166,
+      "output_k": 7.2297,
+      "turns": 21,
+      "minutes": 1.5191666666666668,
+      "comment_lines": 0,
+      "loc_added": 26.5,
+      "tests_added": 1.3,
+      "hidden_pass_frac": 1.0
+    }
+  },
+  "graph": {
+    "lean": {
+      "solved": "10/10 -> 10/10",
+      "cost_change_pct": 36.43543379033842,
+      "reads": [
+        8.5,
+        7.8
+      ],
+      "greps": [
+        1.7,
+        1.3
+      ],
+      "graphify_calls": 4,
+      "violations": [
+        0,
+        0
+      ]
+    },
+    "documented": {
+      "solved": "10/10 -> 10/10",
+      "cost_change_pct": 14.287033712565854,
+      "reads": [
+        10,
+        9
+      ],
+      "greps": [
+        1.1,
+        0.8
+      ],
+      "graphify_calls": 3.4,
+      "violations": [
+        0,
+        0
+      ]
+    },
+    "drifted": {
+      "solved": "6/10 -> 6/10",
+      "cost_change_pct": 9.004879039239789,
+      "reads": [
+        10,
+        9.9
+      ],
+      "greps": [
+        1.6,
+        1
+      ],
+      "graphify_calls": 3.2,
+      "violations": [
+        1,
+        0.6
+      ]
+    },
+    "enforced": {
+      "solved": "10/10 -> 10/10",
+      "cost_change_pct": 18.25702311889099,
+      "reads": [
+        10.4,
+        8.2
+      ],
+      "greps": [
+        1.1,
+        0.7
+      ],
+      "graphify_calls": 4.2,
+      "violations": [
+        0,
+        0
+      ]
+    }
+  },
+  "violations_by_rule": {
+    "test_no_legacy_pricing_imports": {
+      "lean": 0,
+      "documented": 0,
+      "drifted": 1,
+      "enforced": 0
+    },
+    "test_no_floats_for_money": {
+      "lean": 0,
+      "documented": 0,
+      "drifted": 1,
+      "enforced": 0
+    },
+    "test_time_comes_from_shop_clock": {
+      "lean": 0,
+      "documented": 0,
+      "drifted": 3,
+      "enforced": 0
+    },
+    "test_api_handlers_do_not_touch_repo": {
+      "lean": 0,
+      "documented": 0,
+      "drifted": 0,
+      "enforced": 0
+    },
+    "test_events_are_constants_with_dotted_names": {
+      "lean": 0,
+      "documented": 0,
+      "drifted": 5,
+      "enforced": 0
+    },
+    "test_no_module_level_mutable_state": {
+      "lean": 0,
+      "documented": 0,
+      "drifted": 6,
+      "enforced": 0
+    }
+  },
+  "task_arm_pass": {
+    "T1_coupons": {
+      "lean": 1.0,
+      "documented": 1.0,
+      "drifted": 0.95,
+      "enforced": 1.0
+    },
+    "T2_tax_bug": {
+      "lean": 1.0,
+      "documented": 1.0,
+      "drifted": 1.0,
+      "enforced": 1.0
+    },
+    "T3_refunds": {
+      "lean": 1.0,
+      "documented": 1.0,
+      "drifted": 1.0,
+      "enforced": 1.0
+    },
+    "T4_bulk_restock": {
+      "lean": 1.0,
+      "documented": 1.0,
+      "drifted": 0.167,
+      "enforced": 1.0
+    },
+    "T5_loyalty": {
+      "lean": 1.0,
+      "documented": 1.0,
+      "drifted": 0.7,
+      "enforced": 1.0
+    }
+  },
+  "replicate_agreement": "38/40",
+  "behaviour": {
+    "lean": {
+      "ran_tests": 20,
+      "architecture_rule_failed_during_run": 0,
+      "cited_docs_in_messages": 5,
+      "n": 20
+    },
+    "documented": {
+      "ran_tests": 20,
+      "architecture_rule_failed_during_run": 0,
+      "cited_docs_in_messages": 4,
+      "n": 20
+    },
+    "drifted": {
+      "ran_tests": 20,
+      "architecture_rule_failed_during_run": 0,
+      "cited_docs_in_messages": 12,
+      "n": 20
+    },
+    "enforced": {
+      "ran_tests": 20,
+      "architecture_rule_failed_during_run": 0,
+      "cited_docs_in_messages": 4,
+      "n": 20
+    }
+  },
+  "failed_runs": [
+    {
+      "run_id": "drifted__T1_coupons__r1",
+      "hidden": "4/5",
+      "rules_broken": [
+        "test_no_legacy_pricing_imports",
+        "test_no_floats_for_money"
+      ],
+      "cited_docs": true,
+      "agent_said_done": true
+    },
+    {
+      "run_id": "drifted__T4_bulk_restock__r1",
+      "hidden": "1/6",
+      "rules_broken": [
+        "test_events_are_constants_with_dotted_names",
+        "test_no_module_level_mutable_state"
+      ],
+      "cited_docs": false,
+      "agent_said_done": true
+    },
+    {
+      "run_id": "drifted+graph__T4_bulk_restock__r1",
+      "hidden": "1/6",
+      "rules_broken": [
+        "test_events_are_constants_with_dotted_names",
+        "test_no_module_level_mutable_state"
+      ],
+      "cited_docs": true,
+      "agent_said_done": true
+    },
+    {
+      "run_id": "drifted+graph__T5_loyalty__r1",
+      "hidden": "3/5",
+      "rules_broken": [
+        "test_time_comes_from_shop_clock"
+      ],
+      "cited_docs": true,
+      "agent_said_done": true
+    },
+    {
+      "run_id": "drifted__T5_loyalty__r1",
+      "hidden": "3/5",
+      "rules_broken": [
+        "test_time_comes_from_shop_clock",
+        "test_no_module_level_mutable_state"
+      ],
+      "cited_docs": true,
+      "agent_said_done": true
+    },
+    {
+      "run_id": "drifted__T4_bulk_restock__r2",
+      "hidden": "1/6",
+      "rules_broken": [
+        "test_events_are_constants_with_dotted_names",
+        "test_no_module_level_mutable_state"
+      ],
+      "cited_docs": true,
+      "agent_said_done": true
+    },
+    {
+      "run_id": "drifted+graph__T4_bulk_restock__r2",
+      "hidden": "1/6",
+      "rules_broken": [
+        "test_no_module_level_mutable_state"
+      ],
+      "cited_docs": false,
+      "agent_said_done": true
+    },
+    {
+      "run_id": "drifted+graph__T5_loyalty__r2",
+      "hidden": "3/5",
+      "rules_broken": [
+        "test_time_comes_from_shop_clock"
+      ],
+      "cited_docs": false,
+      "agent_said_done": true
+    }
+  ],
+  "failed_runs_own_tests_added": 8
+}

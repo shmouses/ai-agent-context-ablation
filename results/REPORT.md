@@ -7,15 +7,15 @@
 | Arm | Solved | Input tokens vs lean | Cost vs lean | Comment lines the agent added |
 |---|---|---|---|---|
 | lean (no prose) | 20/20 | baseline (313k) | baseline ($0.19) | 0.0 |
-| documented (accurate prose) | 20/20 | +46% | +37% | 9.4 |
+| documented (accurate prose) | 20/20 | +46% | +39% | 9.4 |
 | drifted (stale prose) | **12/20** | +67% | +63% | 8.2 |
-| enforced (rules as tests) | 20/20 | +12% | +16% | 0.0 |
+| enforced (rules as tests) | 20/20 | +12% | +17% | 0.0 |
 
 "Solved" pools the graph and no-graph runs (20 per arm). Token, cost and comment columns compare the no-graph runs (10 each). Drifted vs lean: −40 points, bootstrap 95% CI [−60, −20]. The other arms' differences are zero.
 
 ## Hypotheses
 
-**H1: accurate prose buys no accuracy and costs tokens. Supported.** Documented solved exactly as often as lean (100% vs 100%). It cost 46% more input tokens and 37% more money per run. Agents in documented repos also wrote more: 9.4 comment or docstring lines per run against 0 in lean, and 4.4 new tests against 0.2. Prose begets prose, which is the "slop compounds" mechanism Lauren Tan describes.
+**H1: accurate prose buys no accuracy and costs tokens. Supported.** Documented solved exactly as often as lean (100% vs 100%). It cost 46% more input tokens and 39% more money per run. Agents in documented repos also wrote more: 9.4 comment or docstring lines per run against 0 in lean, and 4.4 new tests against 0.2. Prose begets prose, which is the "slop compounds" mechanism Lauren Tan describes.
 
 **H2: stale prose is worse than no prose. Strongly supported.** Drifted was the only arm that failed: 60% solved, with the trap hit in 40% of runs. The failures are the docs' bad advice, followed:
 
@@ -29,7 +29,7 @@
 
 T2 is the interesting exception. When the task *directly contradicts* a comment ("customer says tax is too high"), Sonnet sided with the task and also fixed the docs. When the stale doc is *advice about how to build something new* (T4, T5), Sonnet followed it. The docs hurt most where the agent had no reason to doubt them.
 
-**H3: enforced rules beat prose. Partly supported; ceiling effect.** Enforced solved 100% at only +16% cost. That makes it the cheapest arm with any guidance. Lean also solved 100%, though. On this small, clean codebase Sonnet inferred the conventions from code alone, so the experiment can't show enforcement *preventing* a mistake that lean made. What it does show: enforcement gave the same safety as accurate docs at less than half the extra cost, added no comment slop, and every enforced run ran the test suite. Enforcement doesn't decay the way prose does: a rule that falls out of date fails loudly instead of misleading quietly.
+**H3: enforced rules beat prose. Partly supported; ceiling effect.** Enforced solved 100% at only +17% cost. That makes it the cheapest arm with any guidance. Lean also solved 100%, though. On this small, clean codebase Sonnet inferred the conventions from code alone, so the experiment can't show enforcement *preventing* a mistake that lean made. What it does show: enforcement gave the same safety as accurate docs at less than half the extra cost, added no comment slop, and every enforced run ran the test suite. Enforcement doesn't decay the way prose does: a rule that falls out of date fails loudly instead of misleading quietly.
 
 **H4: a graph changes navigation more than accuracy. Supported, with a twist.** The graph never changed solve rates (graph vs no graph: +0%, CI [−12, +12]). Agents did use it, about 4 `graphify` queries per run, but file reads barely fell (8.5→7.8 in lean), so the queries were mostly *added* work. Input tokens rose in every arm: +50% lean, +17% documented, +9% drifted, +41% enforced. On drifted repos the graph cut average rule violations from 1.0 to 0.6, but it didn't rescue the trap tasks (T4 0/2 either way). An AST graph shows structure, not intent, so it can't contradict a wrong comment.
 
